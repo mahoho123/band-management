@@ -16,13 +16,21 @@ function handlerSource(startMarker: string, endMarker: string): string {
 }
 
 describe("completed event attendance", () => {
-  it("toggles a repeated attendance choice back to pending", () => {
-    expect(homeSource).toContain('return currentStatus === requestedStatus ? "unknown" : requestedStatus;');
+  it("clears a repeated attendance choice instead of changing it to pending", () => {
+    expect(homeSource).toContain('return currentStatus === requestedStatus ? "clear" : requestedStatus;');
+    expect(homeSource).toContain('input.status === "clear"');
     expect(homeSource).toContain('getNextAttendanceStatus(currentStatus, status)');
     expect(homeSource).toContain('handleSetAttendance("going")');
     expect(homeSource).toContain('handleSetAttendance("not-going")');
     expect(homeSource).toContain('handleSetAttendance("unknown")');
     expect(homeSource).toContain('handleAttendanceChangeForMember(');
+
+    const routerSource = readFileSync(
+      resolve(import.meta.dirname, "./routers/band.ts"),
+      "utf8",
+    );
+    expect(routerSource).toContain('status: z.enum(["going", "not-going", "unknown", "clear"])');
+    expect(routerSource).toContain('await clearAttendance(input.eventId, input.memberId, bandId)');
   });
 
   it("allows members to update their own attendance after an event ends", () => {

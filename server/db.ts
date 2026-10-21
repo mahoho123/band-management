@@ -188,6 +188,19 @@ export async function setAttendance(eventId: number, memberId: number, status: s
   return { success: true, eventId, memberId, status };
 }
 
+export async function clearAttendance(eventId: number, memberId: number, bandId = 1) {
+  const db = await getDb();
+  if (!db) return { success: false };
+  await db.delete(bandAttendance).where(
+    and(
+      eq(bandAttendance.eventId, eventId),
+      eq(bandAttendance.memberId, memberId),
+      eq(bandAttendance.bandId, bandId),
+    ),
+  );
+  return { success: true, eventId, memberId, status: "clear" as const };
+}
+
 export async function getBandHolidays(bandId = 1) {
   const db = await getDb();
   if (!db) return [];

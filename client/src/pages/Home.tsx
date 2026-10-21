@@ -71,14 +71,14 @@ interface BandEvent {
   updatedAt?: Date;
 }
 
-type AttendanceStatus = "going" | "not-going" | "unknown";
+type AttendanceStatus = "going" | "not-going" | "unknown" | "clear";
 
 function getNextAttendanceStatus(
   currentStatus: string | undefined,
   requestedStatus: AttendanceStatus,
 ): AttendanceStatus {
-  // 「unknown」是現有資料模型中的待確認／未選擇狀態。
-  return currentStatus === requestedStatus ? "unknown" : requestedStatus;
+  // 重複點擊已選狀態會真正清除資料，而不是寫入另一個待確認狀態。
+  return currentStatus === requestedStatus ? "clear" : requestedStatus;
 }
 
 interface Holiday {
@@ -777,10 +777,17 @@ export default function Home() {
           event.id === input.eventId
             ? {
                 ...event,
-                attendance: {
-                  ...event.attendance,
-                  [String(input.memberId)]: input.status,
-                },
+                attendance:
+                  input.status === "clear"
+                    ? Object.fromEntries(
+                        Object.entries(event.attendance).filter(
+                          ([memberId]) => memberId !== String(input.memberId),
+                        ),
+                      )
+                    : {
+                        ...event.attendance,
+                        [String(input.memberId)]: input.status,
+                      },
               }
             : event
         )

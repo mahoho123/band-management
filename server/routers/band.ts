@@ -24,6 +24,7 @@ import {
   deleteBandEvent,
   getBandAttendance,
   setAttendance,
+  clearAttendance,
   getBandHolidays,
   addBandHoliday,
   getBandSystemData,
@@ -479,13 +480,15 @@ export const bandRouter = router({
       z.object({
         eventId: z.number(),
         memberId: z.number(),
-        status: z.enum(["going", "not-going", "unknown"]),
+        status: z.enum(["going", "not-going", "unknown", "clear"]),
         bandId: z.number().int().positive().optional(),
       })
     )
     .mutation(async ({ input, ctx }) => {
       const bandId = await resolveBandId(ctx, input.bandId);
-      const result = await setAttendance(input.eventId, input.memberId, input.status, bandId);
+      const result = input.status === "clear"
+        ? await clearAttendance(input.eventId, input.memberId, bandId)
+        : await setAttendance(input.eventId, input.memberId, input.status, bandId);
       // Clear both attendance cache AND events cache so the next getEvents refetch
       // returns the updated attendance data instead of stale cached data.
       deleteFromCache(CACHE_KEYS.ATTENDANCE(input.eventId));
@@ -499,7 +502,13 @@ export const bandRouter = router({
         });
       }
       
-      queueAttendanceNotification(input);
+      if (input.status === "going" || input.status === "not-going" || input.status === "unknown") {
+        queueAttendanceNotification({
+          eventId: input.eventId,
+          memberId: input.memberId,
+          status: input.status,
+        });
+      }
 
       return { success: true, whatsappUrl: "https://wa.me/85254029146" };
     }),
