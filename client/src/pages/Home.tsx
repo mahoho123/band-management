@@ -71,6 +71,16 @@ interface BandEvent {
   updatedAt?: Date;
 }
 
+type AttendanceStatus = "going" | "not-going" | "unknown";
+
+function getNextAttendanceStatus(
+  currentStatus: string | undefined,
+  requestedStatus: AttendanceStatus,
+): AttendanceStatus {
+  // 「unknown」是現有資料模型中的待確認／未選擇狀態。
+  return currentStatus === requestedStatus ? "unknown" : requestedStatus;
+}
+
 interface Holiday {
   date: string;
   name: string;
@@ -1583,7 +1593,7 @@ export default function Home() {
   const submitAttendanceChange = (
     eventId: number,
     memberId: number,
-    status: "going" | "not-going" | "unknown"
+    status: AttendanceStatus
   ) => {
     const requestKey = `${eventId}:${memberId}`;
     if (attendanceInFlightRef.current.has(requestKey)) return;
@@ -1600,27 +1610,45 @@ export default function Home() {
 
   const handleAttendanceChange = (
     eventId: number,
-    status: "going" | "not-going" | "unknown"
+    status: AttendanceStatus
   ) => {
     if (currentUser?.role !== "member") return;
-    submitAttendanceChange(eventId, currentUser.id as number, status);
+    const currentStatus = eventsQuery.data?.find(event => event.id === eventId)
+      ?.attendance[String(currentUser.id)];
+    submitAttendanceChange(
+      eventId,
+      currentUser.id as number,
+      getNextAttendanceStatus(currentStatus, status),
+    );
   };
 
   // Handle individual member attendance change
   const handleAttendanceChangeForMember = (
     eventId: number,
     memberId: number,
-    status: "going" | "not-going" | "unknown"
+    status: AttendanceStatus
   ) => {
     if (currentUser?.role === "vice-admin") {
       return showToast("副主席不能修改出席狀態", "error");
     }
-    submitAttendanceChange(eventId, memberId, status);
+    const currentStatus = eventsQuery.data?.find(event => event.id === eventId)
+      ?.attendance[String(memberId)];
+    submitAttendanceChange(
+      eventId,
+      memberId,
+      getNextAttendanceStatus(currentStatus, status),
+    );
   };
 
-  const handleSetAttendance = (status: "going" | "not-going" | "unknown") => {
+  const handleSetAttendance = (status: AttendanceStatus) => {
     if (!selectedEventId || currentUser?.role !== "member") return;
-    submitAttendanceChange(selectedEventId, currentUser.id as number, status);
+    const currentStatus = eventsQuery.data?.find(event => event.id === selectedEventId)
+      ?.attendance[String(currentUser.id)];
+    submitAttendanceChange(
+      selectedEventId,
+      currentUser.id as number,
+      getNextAttendanceStatus(currentStatus, status),
+    );
   };
 
   // ============================================

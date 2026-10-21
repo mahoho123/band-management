@@ -16,13 +16,22 @@ function handlerSource(startMarker: string, endMarker: string): string {
 }
 
 describe("completed event attendance", () => {
+  it("toggles a repeated attendance choice back to pending", () => {
+    expect(homeSource).toContain('return currentStatus === requestedStatus ? "unknown" : requestedStatus;');
+    expect(homeSource).toContain('getNextAttendanceStatus(currentStatus, status)');
+    expect(homeSource).toContain('handleSetAttendance("going")');
+    expect(homeSource).toContain('handleSetAttendance("not-going")');
+    expect(homeSource).toContain('handleSetAttendance("unknown")');
+    expect(homeSource).toContain('handleAttendanceChangeForMember(');
+  });
+
   it("allows members to update their own attendance after an event ends", () => {
     const handler = handlerSource(
       "const handleAttendanceChange = (",
       "// Handle individual member attendance change",
     );
 
-    expect(handler).toContain("submitAttendanceChange(eventId, currentUser.id as number, status)");
+    expect(handler).toContain("getNextAttendanceStatus(currentStatus, status)");
     expect(handler).not.toContain("isEventEnded(event)");
     expect(handler).not.toContain("不能修改出席狀態");
   });
@@ -33,7 +42,7 @@ describe("completed event attendance", () => {
       "const handleSetAttendance =",
     );
 
-    expect(handler).toContain("submitAttendanceChange(eventId, memberId, status)");
+    expect(handler).toContain("getNextAttendanceStatus(currentStatus, status)");
     expect(handler).not.toContain("isEventEnded(event)");
     expect(handler).not.toContain("此活動已結束，不能修改出席狀態");
   });
@@ -44,7 +53,7 @@ describe("completed event attendance", () => {
       "// ============================================\n  // MEMBER MANAGEMENT",
     );
 
-    expect(handler).toContain("submitAttendanceChange(selectedEventId, currentUser.id as number, status)");
+    expect(handler).toContain("getNextAttendanceStatus(currentStatus, status)");
     expect(handler).not.toContain("isEventEnded(event)");
     expect(handler).not.toContain("不能修改出席狀態");
   });
