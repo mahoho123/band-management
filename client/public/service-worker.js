@@ -15,6 +15,9 @@ self.addEventListener('install', (event) => {
       return cache.addAll([
         '/',
         '/logo.png',
+        '/manifest.webmanifest',
+        '/pwa/icon-192.png',
+        '/pwa/icon-512.png',
       ]).catch((err) => {
         // 緩存失敗不阻止安裝
         console.warn('[SW] Pre-cache failed (non-fatal):', err);
@@ -52,6 +55,7 @@ self.addEventListener('fetch', (event) => {
   if (
     event.request.method !== 'GET' ||
     event.request.url.includes('/api/') ||
+    event.request.url.includes('/socket.io/') ||
     event.request.url.startsWith('chrome-extension')
   ) {
     return;
@@ -114,8 +118,8 @@ self.addEventListener('push', (event) => {
     tag: eventTag,
     renotify: true,           // 同 tag 的新通知仍會震動提醒
     requireInteraction: true, // 通知不自動消失（Android/桌面）
-    icon: data.icon || '/logo.png',
-    badge: data.badge || '/logo.png',
+    icon: data.icon || '/pwa/icon-192.png',
+    badge: data.badge || '/pwa/icon-192.png',
     vibrate: [200, 100, 200, 100, 200],
     timestamp: Date.now(),
     data: {

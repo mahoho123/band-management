@@ -12,6 +12,7 @@ import { DatePicker } from "@/components/DatePicker";
 import { EQUIPMENT_LOAN_EMBED_URL } from "@shared/equipmentLoan";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import { AdminPushSubscription } from "@/components/AdminPushSubscription";
+import PWAInstallPrompt from "@/components/PWAInstallPrompt";
 
 
 import { trpc } from "@/lib/trpc";
@@ -2303,6 +2304,7 @@ export default function Home() {
       }}
     >
       {/* Notification Bar */}
+      <PWAInstallPrompt />
 
       {/* Setup Modal */}
       {showSetupModal && (
