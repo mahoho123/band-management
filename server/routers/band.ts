@@ -56,7 +56,7 @@ export async function resolveBandId(ctx: { user: any; localMember: { bandId: num
     return ctx.localMember.bandId;
   }
   if (ctx.localAdmin || ctx.user) {
-    const bandId = requestedBandId ?? 1;
+    const bandId = requestedBandId ?? ctx.localAdmin?.bandId ?? 1;
     const membershipUserId = ctx.localAdmin?.userId ?? ctx.user?.id;
     if (!membershipUserId) {
       if (bandId !== 1) throw new TRPCError({ code: "FORBIDDEN", message: "主管尚未連結 Band membership" });
@@ -127,8 +127,9 @@ export const bandRouter = router({
 
   initSystem: publicProcedure
     .input(z.object({ adminPassword: z.string() }))
-    .mutation(async ({ input }) => {
-      const result = await initBandSystemData(input.adminPassword);
+    .mutation(async ({ input, ctx }) => {
+      const bandId = await resolveBandId(ctx);
+      const result = await initBandSystemData(input.adminPassword, bandId);
       const io = getIO();
       if (io) {
         io.sockets.emit("system:updated");
@@ -138,8 +139,9 @@ export const bandRouter = router({
 
   updateSystemPassword: publicProcedure
     .input(z.object({ adminPassword: z.string() }))
-    .mutation(async ({ input }) => {
-      const result = await updateBandSystemData(input.adminPassword);
+    .mutation(async ({ input, ctx }) => {
+      const bandId = await resolveBandId(ctx);
+      const result = await updateBandSystemData(input.adminPassword, bandId);
       const io = getIO();
       if (io) {
         io.sockets.emit("system:updated");
@@ -153,13 +155,14 @@ export const bandRouter = router({
     .input(z.object({ password: z.string() }))
     .mutation(async ({ input, ctx }) => {
       assertPasswordRateLimit(`admin:${getRequestIdentifier(ctx.req)}`);
-      const systemData = await getBandSystemData();
+      const bandId = await resolveBandId(ctx);
+      const systemData = await getBandSystemData(bandId);
       if (!systemData) {
         return { success: false, message: "系統未初始化" };
       }
       if (verifyPassword(input.password, systemData.adminPassword)) {
         const owner = ENV.ownerOpenId ? await getUserByOpenId(ENV.ownerOpenId) : null;
-        await issueLocalAdminSession(ctx.res, ctx.req, "主管", ctx.user?.id ?? owner?.id);
+        await issueLocalAdminSession(ctx.res, ctx.req, "主管", ctx.user?.id ?? owner?.id, bandId);
 
         return { success: true, message: "主管密碼驗證成功" };
       }
@@ -170,13 +173,15 @@ export const bandRouter = router({
     .input(z.object({ password: z.string() }))
     .mutation(async ({ input, ctx }) => {
       assertPasswordRateLimit(`vice-admin:${getRequestIdentifier(ctx.req)}`);
-      return await verifyViceAdminPassword(input.password);
+      const bandId = await resolveBandId(ctx);
+      return await verifyViceAdminPassword(input.password, bandId);
     }),
 
   updateViceAdminPassword: publicProcedure
     .input(z.object({ viceAdminPassword: z.string() }))
-    .mutation(async ({ input }) => {
-      const result = await updateViceAdminPassword(input.viceAdminPassword);
+    .mutation(async ({ input, ctx }) => {
+      const bandId = await resolveBandId(ctx);
+      const result = await updateViceAdminPassword(input.viceAdminPassword, bandId);
       const io = getIO();
       if (io) {
         io.sockets.emit("system:updated");
@@ -188,7 +193,7 @@ export const bandRouter = router({
     .input(z.object({ memberId: z.number(), password: z.string(), bandId: z.number().int().positive().optional() }))
     .mutation(async ({ input, ctx }) => {
       assertPasswordRateLimit(`member:${input.memberId}:${getRequestIdentifier(ctx.req)}`);
-      const bandId = input.bandId ?? 1;
+      const bandId = await resolveBandId(ctx, input.bandId);
       const members = await getBandMembers(bandId);
       const member = members?.find((m) => m.id === input.memberId);
       if (!member) {
@@ -199,7 +204,7 @@ export const bandRouter = router({
       }
       if (verifyPassword(input.password, member.password)) {
         if (!isHashedPassword(member.password)) {
-          await updateBandMember(input.memberId, { password: input.password }, input.bandId ?? 1);
+          await updateBandMember(input.memberId, { password: input.password }, bandId);
         }
         await issueLocalMemberSession(ctx.res, ctx.req, {
           memberId: member.id,

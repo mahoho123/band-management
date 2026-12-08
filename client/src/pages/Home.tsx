@@ -13,6 +13,7 @@ import { EQUIPMENT_LOAN_EMBED_URL } from "@shared/equipmentLoan";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import { AdminPushSubscription } from "@/components/AdminPushSubscription";
 import PWAInstallPrompt from "@/components/PWAInstallPrompt";
+import { BandWorkspaceSwitcher } from "@/components/BandWorkspaceSwitcher";
 
 
 import { trpc } from "@/lib/trpc";
@@ -523,6 +524,16 @@ export default function Home() {
   // 啟用實時同步
   useRealtimeSync();
 
+  const [activeBandId, setActiveBandId] = useState<number>(() => {
+    const saved = sessionStorage.getItem("bandActiveBandId");
+    const parsed = saved ? Number(saved) : 1;
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : 1;
+  });
+  const workspacesQuery = trpc.workspaces.list.useQuery(undefined, {
+    staleTime: 30_000,
+    refetchOnWindowFocus: false,
+  });
+
   // tRPC queries
   // ref  // refetchInterval 降至 30 秒，依賴 Socket.IO 即時推送來更新資料
   // staleTime 30s 避免重新窗口焦點時不必要的重新載入
@@ -552,6 +563,7 @@ export default function Home() {
   });
 
   const utils = trpc.useUtils();
+  const switchWorkspaceMutation = trpc.workspaces.switch.useMutation();
   const optimisticEventIdRef = useRef(-1);
   const optimisticMemberIdRef = useRef(-1);
   const optimisticHolidayIdRef = useRef(-1);
@@ -664,7 +676,7 @@ export default function Home() {
       const previousEvents = utils.band.getEvents.getData();
       const optimisticEvent = {
         id: optimisticEventIdRef.current--,
-        bandId: 1,
+        bandId: activeBandId,
         title: input.title,
         date: input.date,
         startTime: input.startTime ?? null,
@@ -819,7 +831,7 @@ export default function Home() {
       await utils.band.getHolidays.cancel();
       const optimisticHoliday = {
         id: optimisticHolidayIdRef.current--,
-        bandId: 1,
+        bandId: activeBandId,
         date: input.date,
         name: input.name,
         createdAt: new Date(),
@@ -1010,6 +1022,44 @@ export default function Home() {
     []
   );
 
+  useEffect(() => {
+    const available = workspacesQuery.data ?? [];
+    if (available.length === 0) return;
+    if (!available.some(workspace => workspace.id === activeBandId)) {
+      const firstBandId = available[0].id;
+      setActiveBandId(firstBandId);
+      sessionStorage.setItem("bandActiveBandId", String(firstBandId));
+    }
+  }, [activeBandId, workspacesQuery.data]);
+
+  const handleWorkspaceChange = (bandId: number) => {
+    if (bandId === activeBandId || switchWorkspaceMutation.isPending) return;
+    switchWorkspaceMutation.mutate(
+      { bandId },
+      {
+        onSuccess: () => {
+          setActiveBandId(bandId);
+          sessionStorage.setItem("bandActiveBandId", String(bandId));
+          setSelectedEventId(null);
+          setSelectedDates(new Set());
+          setSelectedEventIds(new Set());
+          setFilterByDate(null);
+          setCurrentView("calendar");
+          void Promise.all([
+            utils.band.getSystemData.invalidate(),
+            utils.band.getMembers.invalidate(),
+            utils.band.getEvents.invalidate(),
+            utils.band.getHolidays.invalidate(),
+          ]);
+          showToast("已切換工作區", "success");
+        },
+        onError: error => {
+          showToast(error.message || "切換工作區失敗", "error");
+        },
+      },
+    );
+  };
+
   const prefetchViewData = useCallback(
     (view: "calendar" | "list" | "members") => {
       if (view === "calendar" || view === "list") {
@@ -1142,6 +1192,9 @@ export default function Home() {
             };
             setCurrentUser(user);
             sessionStorage.setItem("bandCurrentUser", JSON.stringify(user));
+            setActiveBandId(1);
+            sessionStorage.setItem("bandActiveBandId", "1");
+            void workspacesQuery.refetch();
             setShowLoginModal(false);
             setAdminLoginPassword("");
             setAutoEnableNotifications(false);
@@ -3935,6 +3988,14 @@ export default function Home() {
             </div>
             {currentUser ? (
               <div className="flex items-center gap-2 sm:gap-3 w-full sm:w-auto justify-between sm:justify-end">
+                {currentUser.role === "admin" && (workspacesQuery.data?.length ?? 0) > 1 && (
+                  <BandWorkspaceSwitcher
+                    workspaces={workspacesQuery.data ?? []}
+                    activeBandId={activeBandId}
+                    onChange={handleWorkspaceChange}
+                    disabled={switchWorkspaceMutation.isPending}
+                  />
+                )}
                 <div className="text-right hidden sm:block">
                   <p className="text-xs sm:text-sm font-medium text-gray-800 truncate">
                     {currentUser.name}

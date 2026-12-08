@@ -13,6 +13,7 @@ const schema = readFileSync(resolve(root, "drizzle/schema.ts"), "utf8");
 const migration = readFileSync(resolve(root, "drizzle/0015_chemical_talisman.sql"), "utf8");
 const router = readFileSync(resolve(root, "server/routers/workspaces.ts"), "utf8");
 const switcher = readFileSync(resolve(root, "client/src/components/BandWorkspaceSwitcher.tsx"), "utf8");
+const home = readFileSync(resolve(root, "client/src/pages/Home.tsx"), "utf8");
 
 describe("local-only multi-band workspace foundation", () => {
   it("keeps the current band as the migration default", () => {
@@ -43,6 +44,16 @@ describe("local-only multi-band workspace foundation", () => {
     expect(router).toContain("create:");
     expect(router).toContain("join:");
     expect(router).toContain("currentUserId");
+    expect(router).toContain("switch:");
+    expect(router).toContain("issueLocalAdminSession");
+  });
+
+  it("connects the real switcher to the Home header and refreshes scoped data", () => {
+    expect(home).toContain('trpc.workspaces.list.useQuery');
+    expect(home).toContain('trpc.workspaces.switch.useMutation');
+    expect(home).toContain('<BandWorkspaceSwitcher');
+    expect(home).toContain('utils.band.getEvents.invalidate()');
+    expect(home).toContain('sessionStorage.setItem("bandActiveBandId"');
   });
 
   it("keeps the future workspace switcher responsive and hidden for one Band", () => {
