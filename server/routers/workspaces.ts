@@ -7,8 +7,10 @@ import {
   createBandWorkspace,
   getBandMembership,
   listBandMemberships,
+  listManagedMemberDirectory,
   listManagedBands,
   listAccessibleBands,
+  moveBandMember,
   setBandMembership,
   updateBandWorkspace,
 } from "../workspaceDb";
@@ -108,6 +110,22 @@ export const workspaceRouter = router({
         throw new TRPCError({ code: "BAD_REQUEST", message: "不能由此介面新增另一位主管；副主席請選擇管理員角色" });
       }
       return setBandMembership(input);
+    }),
+
+  memberDirectory: publicProcedure.query(async ({ ctx }) => {
+    const identity = ctx.localAdmin?.userId ?? ctx.user?.id;
+    if (!identity) throw new TRPCError({ code: "UNAUTHORIZED", message: "請先登入主管帳戶" });
+    return listManagedMemberDirectory(currentUserId({ id: identity }));
+  }),
+
+  moveMember: publicProcedure
+    .input(z.object({ memberId: z.number().int().positive(), targetBandId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const identity = ctx.localAdmin?.userId ?? ctx.user?.id;
+      if (!identity) throw new TRPCError({ code: "UNAUTHORIZED", message: "請先登入主管帳戶" });
+      const result = await moveBandMember(input.memberId, input.targetBandId, currentUserId({ id: identity }));
+      if (!result) throw new TRPCError({ code: "FORBIDDEN", message: "你沒有來源或目標 Band 的管理權限" });
+      return result;
     }),
 
   join: publicProcedure

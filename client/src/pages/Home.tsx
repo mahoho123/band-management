@@ -541,10 +541,10 @@ export default function Home() {
     staleTime: 10_000,
   });
   const managementMembershipBandId = selectedManagementBandId ?? activeBandId;
-  const bandMembershipsQuery = trpc.workspaces.memberships.useQuery(
-    { bandId: managementMembershipBandId },
-    { enabled: selectedManagementBandId !== null, staleTime: 10_000 },
-  );
+  const memberDirectoryQuery = trpc.workspaces.memberDirectory.useQuery(undefined, {
+    enabled: selectedManagementBandId !== null,
+    staleTime: 10_000,
+  });
   const unreadNotificationsQuery = trpc.band.getUnreadNotifications.useQuery(undefined, {
     staleTime: 5_000,
     refetchInterval: 15_000,
@@ -584,7 +584,7 @@ export default function Home() {
   const createWorkspaceMutation = trpc.workspaces.create.useMutation();
   const renameWorkspaceMutation = trpc.workspaces.rename.useMutation();
   const setWorkspaceActiveMutation = trpc.workspaces.setActive.useMutation();
-  const setMembershipMutation = trpc.workspaces.setMembership.useMutation();
+  const moveMemberMutation = trpc.workspaces.moveMember.useMutation();
   const acknowledgeNotificationMutation = trpc.band.acknowledgeNotification.useMutation();
   const optimisticEventIdRef = useRef(-1);
   const optimisticMemberIdRef = useRef(-1);
@@ -969,8 +969,8 @@ export default function Home() {
   const [newBandName, setNewBandName] = useState("");
   const [newBandSlug, setNewBandSlug] = useState("");
   const [renameBandName, setRenameBandName] = useState("");
-  const [membershipUserId, setMembershipUserId] = useState("");
-  const [membershipRole, setMembershipRole] = useState<"admin" | "member">("admin");
+  const [selectedBandMemberId, setSelectedBandMemberId] = useState<number | null>(null);
+  const [memberTargetBandId, setMemberTargetBandId] = useState<number | null>(null);
 
   // Admin WhatsApp Number
   // Event form
@@ -1090,6 +1090,7 @@ export default function Home() {
 
   const handleOpenBandManagement = () => {
     setSelectedManagementBandId(activeBandId);
+    setMemberTargetBandId(activeBandId);
     setRenameBandName(workspacesQuery.data?.find(workspace => workspace.id === activeBandId)?.name ?? "");
     setShowBandManagement(true);
     void bandManagementQuery.refetch();
@@ -1098,7 +1099,7 @@ export default function Home() {
   const refreshWorkspaceManagement = () => {
     void bandManagementQuery.refetch();
     void workspacesQuery.refetch();
-    void bandMembershipsQuery.refetch();
+    void memberDirectoryQuery.refetch();
   };
 
   const handleCreateWorkspace = (event: React.FormEvent) => {
@@ -1152,23 +1153,23 @@ export default function Home() {
     );
   };
 
-  const handleSetMembership = (event: React.FormEvent) => {
+  const handleMoveMember = (event: React.FormEvent) => {
     event.preventDefault();
-    const userId = Number(membershipUserId);
-    if (!selectedManagementBandId || !Number.isInteger(userId) || userId < 1) {
-      showToast("請輸入有效的使用者 ID", "error");
+    if (!selectedBandMemberId || !memberTargetBandId) {
+      showToast("請選擇會員及目標 Band", "error");
       return;
     }
-    setMembershipMutation.mutate(
-      { bandId: selectedManagementBandId, userId, role: membershipRole, status: "active" },
+    moveMemberMutation.mutate(
+      { memberId: selectedBandMemberId, targetBandId: memberTargetBandId },
       {
         onSuccess: () => {
-          setMembershipUserId("");
-          showToast(membershipRole === "admin" ? "副主席 Band 權限已更新" : "會員 Band 權限已更新", "success");
-          void bandMembershipsQuery.refetch();
+          setSelectedBandMemberId(null);
+          showToast("會員所屬 Band 已更新", "success");
+          void memberDirectoryQuery.refetch();
+          void utils.band.getMembers.invalidate();
           void workspacesQuery.refetch();
         },
-        onError: error => showToast(error.message || "更新 Band membership 失敗", "error"),
+        onError: error => showToast(error.message || "更新會員 Band 失敗", "error"),
       },
     );
   };
@@ -4032,26 +4033,25 @@ export default function Home() {
                   )}
                 </form>
 
-                <form onSubmit={handleSetMembership} className="rounded-xl border border-blue-200 bg-blue-50 p-3">
-                  <h4 className="font-semibold text-blue-900 mb-1">設定 Band membership</h4>
-                  <p className="text-xs text-blue-700 mb-2">輸入 Manus 使用者 ID；「副主席」可管理所選 Band，「會員」只可加入及查看權限範圍。</p>
-                  <div className="grid grid-cols-[1fr_auto_auto] gap-2">
-                    <input value={membershipUserId} onChange={event => setMembershipUserId(event.target.value)} inputMode="numeric" placeholder="使用者 ID" className="rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-300" />
-                    <select value={membershipRole} onChange={event => setMembershipRole(event.target.value as "admin" | "member")} className="rounded-lg border border-blue-200 bg-white px-2 py-2 text-sm">
-                      <option value="admin">副主席</option>
-                      <option value="member">會員</option>
+                <form onSubmit={handleMoveMember} className="rounded-xl border border-blue-200 bg-blue-50 p-3">
+                  <h4 className="font-semibold text-blue-900 mb-1">設定會員所屬 Band</h4>
+                  <p className="text-xs text-blue-700 mb-2">直接選擇現有會員及目標 Band，完成後按套用。</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2">
+                    <select value={selectedBandMemberId ?? ""} onChange={event => setSelectedBandMemberId(event.target.value ? Number(event.target.value) : null)} className="rounded-lg border border-blue-200 bg-white px-2 py-2 text-sm">
+                      <option value="">選擇會員</option>
+                      {(memberDirectoryQuery.data ?? []).map(member => (
+                        <option key={`${member.id}-${member.bandId}`} value={member.id}>{member.name}（{member.bandName}）</option>
+                      ))}
                     </select>
-                    <button type="submit" disabled={!selectedManagementBandId || setMembershipMutation.isPending} className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">套用</button>
+                    <select value={memberTargetBandId ?? ""} onChange={event => setMemberTargetBandId(event.target.value ? Number(event.target.value) : null)} className="rounded-lg border border-blue-200 bg-white px-2 py-2 text-sm">
+                      <option value="">選擇目標 Band</option>
+                      {(bandManagementQuery.data ?? []).filter(workspace => workspace.isActive === 1).map(workspace => (
+                        <option key={workspace.id} value={workspace.id}>{workspace.name}</option>
+                      ))}
+                    </select>
+                    <button type="submit" disabled={!selectedBandMemberId || !memberTargetBandId || moveMemberMutation.isPending} className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">套用</button>
                   </div>
-                  <div className="mt-3 space-y-1">
-                    {(bandMembershipsQuery.data ?? []).map(member => (
-                      <div key={member.id} className="flex items-center justify-between rounded-lg bg-white/80 px-2.5 py-1.5 text-xs">
-                        <span className="text-gray-700">{member.name || member.email || `使用者 ${member.userId}`}</span>
-                        <span className="text-blue-700">{member.role === "admin" ? "副主席" : member.role === "owner" ? "主管" : "會員"}</span>
-                      </div>
-                    ))}
-                    {(bandMembershipsQuery.data ?? []).length === 0 && <p className="text-xs text-blue-700">尚未有可管理的 membership</p>}
-                  </div>
+                  {(memberDirectoryQuery.data ?? []).length === 0 && <p className="mt-2 text-xs text-blue-700">目前沒有可管理的會員。</p>}
                 </form>
               </div>
             </div>

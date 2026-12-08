@@ -1,5 +1,5 @@
 import { and, eq } from "drizzle-orm";
-import { bands, bandMemberships, users, type InsertBand } from "../drizzle/schema";
+import { bands, bandMembers, bandMemberships, users, type InsertBand } from "../drizzle/schema";
 import { getDb } from "./db";
 
 export async function listAccessibleBands(userId: number) {
@@ -90,6 +90,38 @@ export async function setBandMembership(input: {
   const created = await db.select().from(bandMemberships)
     .where(and(eq(bandMemberships.bandId, input.bandId), eq(bandMemberships.userId, input.userId))).limit(1);
   return created[0] ?? null;
+}
+
+export async function listManagedMemberDirectory(userId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .selectDistinct({
+      id: bandMembers.id,
+      name: bandMembers.name,
+      instrument: bandMembers.instrument,
+      bandId: bandMembers.bandId,
+      bandName: bands.name,
+    })
+    .from(bandMembers)
+    .innerJoin(bands, eq(bands.id, bandMembers.bandId))
+    .innerJoin(bandMemberships, eq(bandMemberships.bandId, bandMembers.bandId))
+    .where(and(eq(bandMemberships.userId, userId), eq(bandMemberships.status, "active")));
+}
+
+export async function moveBandMember(memberId: number, targetBandId: number, managerUserId: number) {
+  const db = await getDb();
+  if (!db) return null;
+  const source = await db.select({ bandId: bandMembers.bandId }).from(bandMembers).where(eq(bandMembers.id, memberId)).limit(1);
+  const sourceBandId = source[0]?.bandId;
+  if (!sourceBandId) return null;
+  const memberships = await db.select({ bandId: bandMemberships.bandId, role: bandMemberships.role })
+    .from(bandMemberships)
+    .where(and(eq(bandMemberships.userId, managerUserId), eq(bandMemberships.status, "active")));
+  const canManage = new Set(memberships.filter(item => item.role === "owner" || item.role === "admin").map(item => item.bandId));
+  if (!canManage.has(sourceBandId) || !canManage.has(targetBandId)) return null;
+  await db.update(bandMembers).set({ bandId: targetBandId }).where(eq(bandMembers.id, memberId));
+  return { memberId, sourceBandId, targetBandId };
 }
 
 export async function createBandWorkspace(input: InsertBand, ownerUserId: number) {

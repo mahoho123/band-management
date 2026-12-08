@@ -57,6 +57,8 @@ describe("local-only multi-band workspace foundation", () => {
     expect(router).toContain("setActive:");
     expect(router).toContain("memberships:");
     expect(router).toContain("setMembership:");
+    expect(router).toContain("memberDirectory:");
+    expect(router).toContain("moveMember:");
     expect(router).toContain("requireBandManager");
   });
 
@@ -69,6 +71,9 @@ describe("local-only multi-band workspace foundation", () => {
     expect(home).toContain("showBandManagement");
     expect(home).toContain("showNotificationCenter");
     expect(home).toContain("目前 Band");
+    expect(home).toContain("selectedBandMemberId");
+    expect(home).toContain("memberTargetBandId");
+    expect(home).not.toContain("輸入 Manus 使用者 ID");
   });
 
   it("keeps the future workspace switcher responsive and hidden for one Band", () => {
