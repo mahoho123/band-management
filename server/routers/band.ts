@@ -15,6 +15,7 @@ import { bandMembers, bandEvents, bandSystemData, BandMember, BandEvent, BandHol
 import { getFromCache, setInCache, deleteFromCache, clearCacheByPrefix, CACHE_KEYS } from "../cache";
 import {
   getBandMembers,
+  getBandMemberById,
   addBandMember,
   deleteBandMember,
   updateBandMember,
@@ -193,9 +194,9 @@ export const bandRouter = router({
     .input(z.object({ memberId: z.number(), password: z.string(), bandId: z.number().int().positive().optional() }))
     .mutation(async ({ input, ctx }) => {
       assertPasswordRateLimit(`member:${input.memberId}:${getRequestIdentifier(ctx.req)}`);
-      const bandId = await resolveBandId(ctx, input.bandId);
-      const members = await getBandMembers(bandId);
-      const member = members?.find((m) => m.id === input.memberId);
+      // Resolve by the member record itself. A member may have just been moved
+      // to another Band while this device still holds the old local session.
+      const member = await getBandMemberById(input.memberId);
       if (!member) {
         return { success: false, message: "成員不存在" };
       }
@@ -204,8 +205,9 @@ export const bandRouter = router({
       }
       if (verifyPassword(input.password, member.password)) {
         if (!isHashedPassword(member.password)) {
-          await updateBandMember(input.memberId, { password: input.password }, bandId);
+          await updateBandMember(input.memberId, { password: input.password }, member.bandId);
         }
+        await clearLocalMemberSession(ctx.res, ctx.req);
         await issueLocalMemberSession(ctx.res, ctx.req, {
           memberId: member.id,
           bandId: member.bandId,

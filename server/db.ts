@@ -100,6 +100,13 @@ export async function getBandMembers(bandId = 1) {
   return await db.select().from(bandMembers).where(eq(bandMembers.bandId, bandId));
 }
 
+export async function getBandMemberById(id: number) {
+  const db = await getDb();
+  if (!db) return null;
+  const result = await db.select().from(bandMembers).where(eq(bandMembers.id, id)).limit(1);
+  return result[0] ?? null;
+}
+
 export async function addBandMember(member: InsertBandMember, bandId = 1) {
   const db = await getDb();
   if (!db) return null;
