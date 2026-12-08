@@ -10,6 +10,8 @@ import {
   listManagedMemberDirectory,
   listManagedBands,
   listAccessibleBands,
+  deleteBandWorkspace,
+  getBand,
   moveBandMember,
   setBandMembership,
   updateBandWorkspace,
@@ -63,7 +65,8 @@ export const workspaceRouter = router({
         throw new TRPCError({ code: "UNAUTHORIZED", message: "請先登入主管帳戶" });
       }
       const membership = await getBandMembership(currentUserId({ id: userId }), input.bandId);
-      if (!membership) {
+      const globalBand = ctx.localAdmin ? await getBand(input.bandId) : null;
+      if (!membership && (!globalBand || globalBand.isActive !== 1)) {
         throw new TRPCError({ code: "FORBIDDEN", message: "你沒有權限切換到此 Band" });
       }
       if (ctx.localAdmin) {
@@ -97,6 +100,16 @@ export const workspaceRouter = router({
     .mutation(async ({ ctx, input }) => {
       await requireBandManager(ctx, input.bandId);
       return updateBandWorkspace(input.bandId, { isActive: input.isActive ? 1 : 0 });
+    }),
+
+  delete: publicProcedure
+    .input(z.object({ bandId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      await requireBandManager(ctx, input.bandId);
+      if (input.bandId === 1) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "不能刪除預設 Band" });
+      }
+      return deleteBandWorkspace(input.bandId);
     }),
 
   memberships: publicProcedure

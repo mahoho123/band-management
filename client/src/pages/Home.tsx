@@ -584,6 +584,7 @@ export default function Home() {
   const createWorkspaceMutation = trpc.workspaces.create.useMutation();
   const renameWorkspaceMutation = trpc.workspaces.rename.useMutation();
   const setWorkspaceActiveMutation = trpc.workspaces.setActive.useMutation();
+  const deleteWorkspaceMutation = trpc.workspaces.delete.useMutation();
   const moveMemberMutation = trpc.workspaces.moveMember.useMutation();
   const acknowledgeNotificationMutation = trpc.band.acknowledgeNotification.useMutation();
   const optimisticEventIdRef = useRef(-1);
@@ -1153,6 +1154,27 @@ export default function Home() {
           refreshWorkspaceManagement();
         },
         onError: error => showToast(error.message || "更新 Band 狀態失敗", "error"),
+      },
+    );
+  };
+
+  const handleDeleteWorkspace = (bandId: number, bandName: string) => {
+    if (bandId === 1) {
+      showToast("不能刪除預設 Band", "error");
+      return;
+    }
+    if (!window.confirm(`確定要永久刪除「${bandName}」？刪除後只會移除 Band 及會員關聯，不能復原。`)) return;
+    deleteWorkspaceMutation.mutate(
+      { bandId },
+      {
+        onSuccess: () => {
+          if (selectedManagementBandId === bandId) {
+            setSelectedManagementBandId(activeBandId === bandId ? 1 : activeBandId);
+          }
+          showToast("Band 已刪除", "success");
+          refreshWorkspaceManagement();
+        },
+        onError: error => showToast(error.message || "刪除 Band 失敗", "error"),
       },
     );
   };
@@ -4034,6 +4056,19 @@ export default function Home() {
                       if (selected) handleToggleWorkspace(selected.id, selected.isActive !== 1);
                     }} className="mt-2 text-xs font-medium text-amber-700 hover:text-amber-900">
                       {bandManagementQuery.data?.find(workspace => workspace.id === selectedManagementBandId)?.isActive === 1 ? "停用此 Band" : "重新啟用此 Band"}
+                    </button>
+                  )}
+                  {selectedManagementBandId && selectedManagementBandId !== 1 && (
+                    <button
+                      type="button"
+                      disabled={deleteWorkspaceMutation.isPending}
+                      onClick={() => {
+                        const selected = bandManagementQuery.data?.find(workspace => workspace.id === selectedManagementBandId);
+                        if (selected) handleDeleteWorkspace(selected.id, selected.name);
+                      }}
+                      className="mt-2 block text-xs font-medium text-red-600 hover:text-red-800 disabled:opacity-50"
+                    >
+                      刪除 Band
                     </button>
                   )}
                 </form>

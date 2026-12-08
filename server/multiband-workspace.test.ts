@@ -55,6 +55,7 @@ describe("local-only multi-band workspace foundation", () => {
     expect(router).toContain("manageList:");
     expect(router).toContain("rename:");
     expect(router).toContain("setActive:");
+    expect(router).toContain("delete:");
     expect(router).toContain("memberships:");
     expect(router).toContain("setMembership:");
     expect(router).toContain("memberDirectory:");
@@ -87,5 +88,12 @@ describe("local-only multi-band workspace foundation", () => {
     expect(switcher).toContain("workspaces.length <= 1");
     expect(switcher).toContain("切換樂隊工作區");
     expect(switcher).toContain("min-w-0");
+  });
+
+  it("keeps disabled Bands visible until an explicit delete", () => {
+    expect(home).toContain("停用此 Band");
+    expect(home).toContain("刪除 Band");
+    expect(home).toContain("window.confirm");
+    expect(home).toContain("不能刪除預設 Band");
   });
 });

@@ -21,7 +21,7 @@ export async function listAccessibleBands(userId: number) {
     .where(and(eq(bandMemberships.userId, userId), eq(bandMemberships.status, "active"), eq(bands.isActive, 1)));
 }
 
-export async function listManagedBands(userId: number, isGlobalManager = false) {
+export async function listManagedBands(userId: number, isGlobalManager = false, activeOnly = false) {
   const db = await getDb();
   if (!db) return [];
   const query = db
@@ -38,7 +38,7 @@ export async function listManagedBands(userId: number, isGlobalManager = false) 
     .from(bandMemberships)
     .innerJoin(bands, eq(bands.id, bandMemberships.bandId))
   if (isGlobalManager) {
-    return db
+    const globalQuery = db
       .select({
         id: bands.id,
         name: bands.name,
@@ -50,10 +50,18 @@ export async function listManagedBands(userId: number, isGlobalManager = false) 
         membershipStatus: bandMemberships.status,
       })
       .from(bands)
-      .leftJoin(bandMemberships, and(eq(bandMemberships.bandId, bands.id), eq(bandMemberships.userId, userId)))
-      .where(eq(bands.isActive, 1));
+      .leftJoin(bandMemberships, and(eq(bandMemberships.bandId, bands.id), eq(bandMemberships.userId, userId)));
+    return activeOnly ? globalQuery.where(eq(bands.isActive, 1)) : globalQuery;
   }
   return query.where(and(eq(bandMemberships.userId, userId), eq(bandMemberships.status, "active")));
+}
+
+export async function deleteBandWorkspace(bandId: number) {
+  const db = await getDb();
+  if (!db) return null;
+  await db.delete(bandMemberships).where(eq(bandMemberships.bandId, bandId));
+  await db.delete(bands).where(eq(bands.id, bandId));
+  return { id: bandId, deleted: true } as const;
 }
 
 export async function getBand(bandId: number) {
