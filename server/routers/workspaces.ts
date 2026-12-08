@@ -6,7 +6,11 @@ import {
   addBandMembership,
   createBandWorkspace,
   getBandMembership,
+  listBandMemberships,
+  listManagedBands,
   listAccessibleBands,
+  setBandMembership,
+  updateBandWorkspace,
 } from "../workspaceDb";
 
 function currentUserId(user: { id: number | string }) {
@@ -17,10 +21,27 @@ function currentUserId(user: { id: number | string }) {
   return id;
 }
 
+async function requireBandManager(ctx: any, bandId: number) {
+  const identity = ctx.localAdmin?.userId ?? ctx.user?.id;
+  if (!identity) throw new TRPCError({ code: "UNAUTHORIZED", message: "請先登入主管帳戶" });
+  const userId = currentUserId({ id: identity });
+  const membership = await getBandMembership(userId, bandId);
+  if (!membership || (membership.role !== "owner" && membership.role !== "admin")) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "只有主管或獲授權的副主席可以管理此 Band" });
+  }
+  return { userId, membership };
+}
+
 export const workspaceRouter = router({
   list: publicProcedure.query(({ ctx }) => {
     const userId = ctx.localAdmin?.userId ?? ctx.user?.id;
     return userId ? listAccessibleBands(currentUserId({ id: userId })) : [];
+  }),
+
+  manageList: publicProcedure.query(async ({ ctx }) => {
+    const identity = ctx.localAdmin?.userId ?? ctx.user?.id;
+    if (!identity) throw new TRPCError({ code: "UNAUTHORIZED", message: "請先登入主管帳戶" });
+    return listManagedBands(currentUserId({ id: identity }));
   }),
 
   switch: publicProcedure
@@ -51,6 +72,42 @@ export const workspaceRouter = router({
       const userId = ctx.localAdmin?.userId ?? ctx.user?.id;
       if (!userId) throw new TRPCError({ code: "UNAUTHORIZED", message: "請先登入" });
       return createBandWorkspace(input, currentUserId({ id: userId }));
+    }),
+
+  rename: publicProcedure
+    .input(z.object({ bandId: z.number().int().positive(), name: z.string().trim().min(1).max(255) }))
+    .mutation(async ({ ctx, input }) => {
+      await requireBandManager(ctx, input.bandId);
+      return updateBandWorkspace(input.bandId, { name: input.name });
+    }),
+
+  setActive: publicProcedure
+    .input(z.object({ bandId: z.number().int().positive(), isActive: z.boolean() }))
+    .mutation(async ({ ctx, input }) => {
+      await requireBandManager(ctx, input.bandId);
+      return updateBandWorkspace(input.bandId, { isActive: input.isActive ? 1 : 0 });
+    }),
+
+  memberships: publicProcedure
+    .input(z.object({ bandId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      await requireBandManager(ctx, input.bandId);
+      return listBandMemberships(input.bandId);
+    }),
+
+  setMembership: publicProcedure
+    .input(z.object({
+      bandId: z.number().int().positive(),
+      userId: z.number().int().positive(),
+      role: z.enum(["owner", "admin", "member"]),
+      status: z.enum(["active", "invited", "suspended"]),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      await requireBandManager(ctx, input.bandId);
+      if (input.role === "owner") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "不能由此介面新增另一位主管；副主席請選擇管理員角色" });
+      }
+      return setBandMembership(input);
     }),
 
   join: publicProcedure

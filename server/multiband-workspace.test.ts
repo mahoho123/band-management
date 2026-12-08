@@ -11,6 +11,7 @@ import {
 const root = resolve(import.meta.dirname, "..");
 const schema = readFileSync(resolve(root, "drizzle/schema.ts"), "utf8");
 const migration = readFileSync(resolve(root, "drizzle/0015_chemical_talisman.sql"), "utf8");
+const managementMigration = readFileSync(resolve(root, "drizzle/0017_parallel_omega_flight.sql"), "utf8");
 const router = readFileSync(resolve(root, "server/routers/workspaces.ts"), "utf8");
 const switcher = readFileSync(resolve(root, "client/src/components/BandWorkspaceSwitcher.tsx"), "utf8");
 const home = readFileSync(resolve(root, "client/src/pages/Home.tsx"), "utf8");
@@ -48,12 +49,26 @@ describe("local-only multi-band workspace foundation", () => {
     expect(router).toContain("issueLocalAdminSession");
   });
 
+  it("supports Band lifecycle and membership management without destructive migration", () => {
+    expect(schema).toContain('isActive: int("isActive")');
+    expect(managementMigration).toContain("ADD `isActive` int DEFAULT 1 NOT NULL");
+    expect(router).toContain("manageList:");
+    expect(router).toContain("rename:");
+    expect(router).toContain("setActive:");
+    expect(router).toContain("memberships:");
+    expect(router).toContain("setMembership:");
+    expect(router).toContain("requireBandManager");
+  });
+
   it("connects the real switcher to the Home header and refreshes scoped data", () => {
     expect(home).toContain('trpc.workspaces.list.useQuery');
     expect(home).toContain('trpc.workspaces.switch.useMutation');
     expect(home).toContain('<BandWorkspaceSwitcher');
     expect(home).toContain('utils.band.getEvents.invalidate()');
     expect(home).toContain('sessionStorage.setItem("bandActiveBandId"');
+    expect(home).toContain("showBandManagement");
+    expect(home).toContain("showNotificationCenter");
+    expect(home).toContain("目前 Band");
   });
 
   it("keeps the future workspace switcher responsive and hidden for one Band", () => {

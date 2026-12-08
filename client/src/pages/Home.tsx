@@ -529,8 +529,25 @@ export default function Home() {
     const parsed = saved ? Number(saved) : 1;
     return Number.isInteger(parsed) && parsed > 0 ? parsed : 1;
   });
+  const [showBandManagement, setShowBandManagement] = useState(false);
+  const [showNotificationCenter, setShowNotificationCenter] = useState(false);
+  const [selectedManagementBandId, setSelectedManagementBandId] = useState<number | null>(null);
   const workspacesQuery = trpc.workspaces.list.useQuery(undefined, {
     staleTime: 30_000,
+    refetchOnWindowFocus: false,
+  });
+  const bandManagementQuery = trpc.workspaces.manageList.useQuery(undefined, {
+    enabled: false,
+    staleTime: 10_000,
+  });
+  const managementMembershipBandId = selectedManagementBandId ?? activeBandId;
+  const bandMembershipsQuery = trpc.workspaces.memberships.useQuery(
+    { bandId: managementMembershipBandId },
+    { enabled: selectedManagementBandId !== null, staleTime: 10_000 },
+  );
+  const unreadNotificationsQuery = trpc.band.getUnreadNotifications.useQuery(undefined, {
+    staleTime: 5_000,
+    refetchInterval: 15_000,
     refetchOnWindowFocus: false,
   });
 
@@ -564,6 +581,11 @@ export default function Home() {
 
   const utils = trpc.useUtils();
   const switchWorkspaceMutation = trpc.workspaces.switch.useMutation();
+  const createWorkspaceMutation = trpc.workspaces.create.useMutation();
+  const renameWorkspaceMutation = trpc.workspaces.rename.useMutation();
+  const setWorkspaceActiveMutation = trpc.workspaces.setActive.useMutation();
+  const setMembershipMutation = trpc.workspaces.setMembership.useMutation();
+  const acknowledgeNotificationMutation = trpc.band.acknowledgeNotification.useMutation();
   const optimisticEventIdRef = useRef(-1);
   const optimisticMemberIdRef = useRef(-1);
   const optimisticHolidayIdRef = useRef(-1);
@@ -944,6 +966,11 @@ export default function Home() {
   const [regInstrument, setRegInstrument] = useState("");
   const [regPassword, setRegPassword] = useState("");
   const [regConfirm, setRegConfirm] = useState("");
+  const [newBandName, setNewBandName] = useState("");
+  const [newBandSlug, setNewBandSlug] = useState("");
+  const [renameBandName, setRenameBandName] = useState("");
+  const [membershipUserId, setMembershipUserId] = useState("");
+  const [membershipRole, setMembershipRole] = useState<"admin" | "member">("admin");
 
   // Admin WhatsApp Number
   // Event form
@@ -1050,6 +1077,7 @@ export default function Home() {
             utils.band.getMembers.invalidate(),
             utils.band.getEvents.invalidate(),
             utils.band.getHolidays.invalidate(),
+            utils.band.getUnreadNotifications.invalidate(),
           ]);
           showToast("已切換工作區", "success");
         },
@@ -1057,6 +1085,105 @@ export default function Home() {
           showToast(error.message || "切換工作區失敗", "error");
         },
       },
+    );
+  };
+
+  const handleOpenBandManagement = () => {
+    setSelectedManagementBandId(activeBandId);
+    setRenameBandName(workspacesQuery.data?.find(workspace => workspace.id === activeBandId)?.name ?? "");
+    setShowBandManagement(true);
+    void bandManagementQuery.refetch();
+  };
+
+  const refreshWorkspaceManagement = () => {
+    void bandManagementQuery.refetch();
+    void workspacesQuery.refetch();
+    void bandMembershipsQuery.refetch();
+  };
+
+  const handleCreateWorkspace = (event: React.FormEvent) => {
+    event.preventDefault();
+    const name = newBandName.trim();
+    const slug = newBandSlug.trim() || name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    if (!name || !slug) {
+      showToast("請輸入 Band 名稱及有效網址代號", "error");
+      return;
+    }
+    createWorkspaceMutation.mutate(
+      { name, slug, logoUrl: null, primaryColor: "#D4A017" },
+      {
+        onSuccess: created => {
+          setNewBandName("");
+          setNewBandSlug("");
+          setSelectedManagementBandId(created?.id ?? activeBandId);
+          showToast("Band 已建立", "success");
+          refreshWorkspaceManagement();
+        },
+        onError: error => showToast(error.message || "建立 Band 失敗", "error"),
+      },
+    );
+  };
+
+  const handleRenameWorkspace = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!selectedManagementBandId || !renameBandName.trim()) return;
+    renameWorkspaceMutation.mutate(
+      { bandId: selectedManagementBandId, name: renameBandName.trim() },
+      {
+        onSuccess: () => {
+          showToast("Band 名稱已更新", "success");
+          refreshWorkspaceManagement();
+        },
+        onError: error => showToast(error.message || "更新 Band 名稱失敗", "error"),
+      },
+    );
+  };
+
+  const handleToggleWorkspace = (bandId: number, isActive: boolean) => {
+    setWorkspaceActiveMutation.mutate(
+      { bandId, isActive },
+      {
+        onSuccess: () => {
+          showToast(isActive ? "Band 已啟用" : "Band 已停用", "success");
+          refreshWorkspaceManagement();
+        },
+        onError: error => showToast(error.message || "更新 Band 狀態失敗", "error"),
+      },
+    );
+  };
+
+  const handleSetMembership = (event: React.FormEvent) => {
+    event.preventDefault();
+    const userId = Number(membershipUserId);
+    if (!selectedManagementBandId || !Number.isInteger(userId) || userId < 1) {
+      showToast("請輸入有效的使用者 ID", "error");
+      return;
+    }
+    setMembershipMutation.mutate(
+      { bandId: selectedManagementBandId, userId, role: membershipRole, status: "active" },
+      {
+        onSuccess: () => {
+          setMembershipUserId("");
+          showToast(membershipRole === "admin" ? "副主席 Band 權限已更新" : "會員 Band 權限已更新", "success");
+          void bandMembershipsQuery.refetch();
+          void workspacesQuery.refetch();
+        },
+        onError: error => showToast(error.message || "更新 Band membership 失敗", "error"),
+      },
+    );
+  };
+
+  const handleAcknowledgeNotification = (id: number) => {
+    const deviceId = localStorage.getItem("bandDeviceId") || (() => {
+      const generated = typeof crypto !== "undefined" && "randomUUID" in crypto
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      localStorage.setItem("bandDeviceId", generated);
+      return generated;
+    })();
+    acknowledgeNotificationMutation.mutate(
+      { id, deviceId },
+      { onSuccess: () => void unreadNotificationsQuery.refetch() },
     );
   };
 
@@ -3841,6 +3968,97 @@ export default function Home() {
         </div>
       )}
 
+      {/* Band Workspace Management Modal */}
+      {showBandManagement && currentUser?.role === "admin" && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-2 sm:p-4 backdrop-blur-sm overflow-y-auto">
+          <div className="glass-panel rounded-xl sm:rounded-2xl w-full max-w-3xl p-4 sm:p-6 modal-enter shadow-2xl my-2 sm:my-4 max-h-[92vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h3 className="text-lg sm:text-xl font-bold text-gray-800">Band 工作區管理</h3>
+                <p className="text-xs text-gray-500 mt-1">建立、改名、停用 Band，並設定副主席及會員可管理的 Band。</p>
+              </div>
+              <button onClick={() => setShowBandManagement(false)} className="text-gray-400 hover:text-gray-600 text-xl">✕</button>
+            </div>
+
+            <form onSubmit={handleCreateWorkspace} className="rounded-xl border border-amber-200 bg-amber-50 p-3 mb-4">
+              <h4 className="font-semibold text-amber-900 mb-2">建立新 Band</h4>
+              <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2">
+                <input value={newBandName} onChange={event => setNewBandName(event.target.value)} placeholder="Band 名稱" className="rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-amber-300" />
+                <input value={newBandSlug} onChange={event => setNewBandSlug(event.target.value)} placeholder="網址代號（例如 test-band）" className="rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-amber-300" />
+                <button type="submit" disabled={createWorkspaceMutation.isPending} className="band-gradient rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">建立 Band</button>
+              </div>
+            </form>
+
+            <div className="grid grid-cols-1 md:grid-cols-[0.9fr_1.1fr] gap-4">
+              <div className="rounded-xl border border-gray-200 bg-white p-3">
+                <h4 className="font-semibold text-gray-800 mb-2">我的 Band</h4>
+                <div className="space-y-2">
+                  {(bandManagementQuery.data ?? []).map(workspace => (
+                    <button
+                      key={workspace.id}
+                      onClick={() => {
+                        setSelectedManagementBandId(workspace.id);
+                        setRenameBandName(workspace.name);
+                      }}
+                      className={`w-full text-left rounded-lg border px-3 py-2 transition-all ${selectedManagementBandId === workspace.id ? "border-amber-400 bg-amber-50" : "border-gray-200 hover:border-amber-200"}`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-medium text-gray-800 truncate">{workspace.name}</span>
+                        <span className={`text-[11px] rounded-full px-2 py-0.5 ${workspace.isActive === 1 ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"}`}>
+                          {workspace.isActive === 1 ? "使用中" : "已停用"}
+                        </span>
+                      </div>
+                      <span className="text-xs text-gray-500">{workspace.role === "owner" ? "主管" : "副主席"} · {workspace.slug}</span>
+                    </button>
+                  ))}
+                  {(bandManagementQuery.data ?? []).length === 0 && <p className="text-sm text-gray-500 py-4 text-center">尚未載入 Band</p>}
+                </div>
+              </div>
+
+              <div className="space-y-4">
+                <form onSubmit={handleRenameWorkspace} className="rounded-xl border border-gray-200 bg-white p-3">
+                  <h4 className="font-semibold text-gray-800 mb-2">Band 設定</h4>
+                  <div className="flex gap-2">
+                    <input value={renameBandName} onChange={event => setRenameBandName(event.target.value)} placeholder="選擇 Band 後改名" className="min-w-0 flex-1 rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-amber-300" />
+                    <button type="submit" disabled={!selectedManagementBandId || renameWorkspaceMutation.isPending} className="rounded-lg bg-gray-800 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">儲存名稱</button>
+                  </div>
+                  {selectedManagementBandId && (
+                    <button type="button" onClick={() => {
+                      const selected = bandManagementQuery.data?.find(workspace => workspace.id === selectedManagementBandId);
+                      if (selected) handleToggleWorkspace(selected.id, selected.isActive !== 1);
+                    }} className="mt-2 text-xs font-medium text-amber-700 hover:text-amber-900">
+                      {bandManagementQuery.data?.find(workspace => workspace.id === selectedManagementBandId)?.isActive === 1 ? "停用此 Band" : "重新啟用此 Band"}
+                    </button>
+                  )}
+                </form>
+
+                <form onSubmit={handleSetMembership} className="rounded-xl border border-blue-200 bg-blue-50 p-3">
+                  <h4 className="font-semibold text-blue-900 mb-1">設定 Band membership</h4>
+                  <p className="text-xs text-blue-700 mb-2">輸入 Manus 使用者 ID；「副主席」可管理所選 Band，「會員」只可加入及查看權限範圍。</p>
+                  <div className="grid grid-cols-[1fr_auto_auto] gap-2">
+                    <input value={membershipUserId} onChange={event => setMembershipUserId(event.target.value)} inputMode="numeric" placeholder="使用者 ID" className="rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-300" />
+                    <select value={membershipRole} onChange={event => setMembershipRole(event.target.value as "admin" | "member")} className="rounded-lg border border-blue-200 bg-white px-2 py-2 text-sm">
+                      <option value="admin">副主席</option>
+                      <option value="member">會員</option>
+                    </select>
+                    <button type="submit" disabled={!selectedManagementBandId || setMembershipMutation.isPending} className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">套用</button>
+                  </div>
+                  <div className="mt-3 space-y-1">
+                    {(bandMembershipsQuery.data ?? []).map(member => (
+                      <div key={member.id} className="flex items-center justify-between rounded-lg bg-white/80 px-2.5 py-1.5 text-xs">
+                        <span className="text-gray-700">{member.name || member.email || `使用者 ${member.userId}`}</span>
+                        <span className="text-blue-700">{member.role === "admin" ? "副主席" : member.role === "owner" ? "主管" : "會員"}</span>
+                      </div>
+                    ))}
+                    {(bandMembershipsQuery.data ?? []).length === 0 && <p className="text-xs text-blue-700">尚未有可管理的 membership</p>}
+                  </div>
+                </form>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Push Notification Settings Modal */}
       {showPushNotificationSettings && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-2 sm:p-4 backdrop-blur-sm overflow-y-auto">
@@ -3869,6 +4087,38 @@ export default function Home() {
             >
               關閉
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Current Band Notification Center */}
+      {showNotificationCenter && currentUser && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-2 sm:p-4 backdrop-blur-sm overflow-y-auto">
+          <div className="glass-panel rounded-xl sm:rounded-2xl w-full max-w-xl p-4 sm:p-6 modal-enter shadow-2xl my-2 sm:my-4 max-h-[85vh] overflow-y-auto">
+            <div className="flex items-start justify-between gap-3 mb-4">
+              <div>
+                <h3 className="text-lg sm:text-xl font-bold text-gray-800 flex items-center gap-2"><i className="fas fa-bell text-amber-500" />通知中心</h3>
+                <p className="mt-1 text-xs text-amber-800">目前 Band：<strong>{workspacesQuery.data?.find(workspace => workspace.id === activeBandId)?.name ?? "目前 Band"}</strong></p>
+              </div>
+              <button onClick={() => setShowNotificationCenter(false)} className="text-gray-400 hover:text-gray-600 text-xl">✕</button>
+            </div>
+            <div className="space-y-2">
+              {(unreadNotificationsQuery.data ?? []).map(notification => (
+                <div key={notification.id} className="rounded-xl border border-amber-100 bg-amber-50/70 p-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-gray-800">{notification.title}</p>
+                      <p className="mt-1 whitespace-pre-line text-sm text-gray-600">{notification.message}</p>
+                      <p className="mt-2 text-[11px] text-gray-400">{new Date(notification.createdAt).toLocaleString("zh-HK")}</p>
+                    </div>
+                    <button onClick={() => handleAcknowledgeNotification(notification.id)} className="shrink-0 rounded-lg bg-white px-2.5 py-1.5 text-xs font-medium text-amber-700 hover:bg-amber-100">已查看</button>
+                  </div>
+                </div>
+              ))}
+              {(unreadNotificationsQuery.data ?? []).length === 0 && (
+                <div className="py-10 text-center text-sm text-gray-500"><i className="fas fa-check-circle mb-2 block text-2xl text-green-500" />目前 Band 沒有未讀通知</div>
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -3996,6 +4246,22 @@ export default function Home() {
                     disabled={switchWorkspaceMutation.isPending}
                   />
                 )}
+                <button
+                  onClick={() => setShowNotificationCenter(true)}
+                  className="relative rounded-xl border border-amber-200 bg-white/80 px-3 py-2 text-amber-700 shadow-sm hover:bg-amber-50 transition-all"
+                  title="目前 Band 通知"
+                  aria-label="開啟目前 Band 通知"
+                >
+                  <i className="fas fa-bell" />
+                  {(unreadNotificationsQuery.data?.length ?? 0) > 0 && (
+                    <span className="absolute -right-1 -top-1 min-w-4 h-4 rounded-full bg-red-500 px-1 text-[10px] leading-4 text-white">
+                      {unreadNotificationsQuery.data?.length}
+                    </span>
+                  )}
+                </button>
+                <span className="hidden md:inline-flex max-w-48 truncate rounded-full bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800">
+                  {workspacesQuery.data?.find(workspace => workspace.id === activeBandId)?.name ?? "目前 Band"}
+                </span>
                 <div className="text-right hidden sm:block">
                   <p className="text-xs sm:text-sm font-medium text-gray-800 truncate">
                     {currentUser.name}
@@ -4099,6 +4365,16 @@ export default function Home() {
               >
                 <i className="fas fa-users" />
                 <span>成員管理</span>
+              </button>
+            )}
+            {currentUser?.role === "admin" && (
+              <button
+                onClick={handleOpenBandManagement}
+                className="nav-tab text-xs sm:text-sm px-2 sm:px-3 py-1.5 sm:py-2"
+                title="管理 Band 工作區及 membership"
+              >
+                <i className="fas fa-layer-group" />
+                <span>Band 管理</span>
               </button>
             )}
             <a

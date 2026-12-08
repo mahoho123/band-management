@@ -1,5 +1,5 @@
 import { and, eq } from "drizzle-orm";
-import { bands, bandMemberships, type InsertBand } from "../drizzle/schema";
+import { bands, bandMemberships, users, type InsertBand } from "../drizzle/schema";
 import { getDb } from "./db";
 
 export async function listAccessibleBands(userId: number) {
@@ -12,12 +12,84 @@ export async function listAccessibleBands(userId: number) {
       slug: bands.slug,
       logoUrl: bands.logoUrl,
       primaryColor: bands.primaryColor,
+      isActive: bands.isActive,
+      role: bandMemberships.role,
+      membershipStatus: bandMemberships.status,
+    })
+    .from(bandMemberships)
+    .innerJoin(bands, eq(bands.id, bandMemberships.bandId))
+    .where(and(eq(bandMemberships.userId, userId), eq(bandMemberships.status, "active"), eq(bands.isActive, 1)));
+}
+
+export async function listManagedBands(userId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select({
+      id: bands.id,
+      name: bands.name,
+      slug: bands.slug,
+      logoUrl: bands.logoUrl,
+      primaryColor: bands.primaryColor,
+      isActive: bands.isActive,
       role: bandMemberships.role,
       membershipStatus: bandMemberships.status,
     })
     .from(bandMemberships)
     .innerJoin(bands, eq(bands.id, bandMemberships.bandId))
     .where(and(eq(bandMemberships.userId, userId), eq(bandMemberships.status, "active")));
+}
+
+export async function getBand(bandId: number) {
+  const db = await getDb();
+  if (!db) return null;
+  const result = await db.select().from(bands).where(eq(bands.id, bandId)).limit(1);
+  return result[0] ?? null;
+}
+
+export async function updateBandWorkspace(bandId: number, data: { name?: string; slug?: string; isActive?: number }) {
+  const db = await getDb();
+  if (!db) return null;
+  await db.update(bands).set(data).where(eq(bands.id, bandId));
+  return getBand(bandId);
+}
+
+export async function listBandMemberships(bandId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select({
+      id: bandMemberships.id,
+      bandId: bandMemberships.bandId,
+      userId: bandMemberships.userId,
+      role: bandMemberships.role,
+      status: bandMemberships.status,
+      name: users.name,
+      email: users.email,
+    })
+    .from(bandMemberships)
+    .innerJoin(users, eq(users.id, bandMemberships.userId))
+    .where(eq(bandMemberships.bandId, bandId));
+}
+
+export async function setBandMembership(input: {
+  bandId: number;
+  userId: number;
+  role: "owner" | "admin" | "member";
+  status: "active" | "invited" | "suspended";
+}) {
+  const db = await getDb();
+  if (!db) return null;
+  const existing = await db.select().from(bandMemberships)
+    .where(and(eq(bandMemberships.bandId, input.bandId), eq(bandMemberships.userId, input.userId))).limit(1);
+  if (existing[0]) {
+    await db.update(bandMemberships).set({ role: input.role, status: input.status }).where(eq(bandMemberships.id, existing[0].id));
+    return { ...existing[0], role: input.role, status: input.status };
+  }
+  await db.insert(bandMemberships).values(input);
+  const created = await db.select().from(bandMemberships)
+    .where(and(eq(bandMemberships.bandId, input.bandId), eq(bandMemberships.userId, input.userId))).limit(1);
+  return created[0] ?? null;
 }
 
 export async function createBandWorkspace(input: InsertBand, ownerUserId: number) {
@@ -41,9 +113,10 @@ export async function getBandMembership(userId: number, bandId: number) {
   const result = await db
     .select()
     .from(bandMemberships)
-    .where(and(eq(bandMemberships.userId, userId), eq(bandMemberships.bandId, bandId), eq(bandMemberships.status, "active")))
+    .innerJoin(bands, eq(bands.id, bandMemberships.bandId))
+    .where(and(eq(bandMemberships.userId, userId), eq(bandMemberships.bandId, bandId), eq(bandMemberships.status, "active"), eq(bands.isActive, 1)))
     .limit(1);
-  return result[0] ?? null;
+  return result[0]?.band_memberships ?? null;
 }
 
 export async function addBandMembership(bandId: number, userId: number, role: "admin" | "member" = "member") {
