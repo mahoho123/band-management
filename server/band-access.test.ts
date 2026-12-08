@@ -4,6 +4,7 @@ const { getBandMembership } = vi.hoisted(() => ({ getBandMembership: vi.fn() }))
 vi.mock("./workspaceDb", () => ({ getBandMembership }));
 
 import { resolveBandId } from "./routers/band";
+import { CACHE_KEYS } from "./cache";
 
 describe("Band access boundaries", () => {
   beforeEach(() => {
@@ -39,5 +40,18 @@ describe("Band access boundaries", () => {
         localAdmin: { bandId: 1, userId: 3 },
       }, 10),
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("does not let an unauthenticated request select another Band", async () => {
+    await expect(resolveBandId({ user: null, localMember: null, localAdmin: null }, 2))
+      .rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(resolveBandId({ user: null, localMember: null, localAdmin: null }, 1))
+      .resolves.toBe(1);
+  });
+
+  it("keeps cache keys separate between Bands", () => {
+    expect(CACHE_KEYS.BAND_MEMBERS(1)).not.toBe(CACHE_KEYS.BAND_MEMBERS(2));
+    expect(CACHE_KEYS.BAND_EVENTS(1)).not.toBe(CACHE_KEYS.BAND_EVENTS(2));
+    expect(CACHE_KEYS.BAND_ATTENDANCE(1, 10)).not.toBe(CACHE_KEYS.BAND_ATTENDANCE(2, 10));
   });
 });

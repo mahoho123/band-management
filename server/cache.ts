@@ -21,6 +21,11 @@ export const CACHE_KEYS = {
   ATTENDANCE: (eventId: number) => `attendance:${eventId}`,
   HOLIDAYS: 'holidays',
   SYSTEM_DATA: 'system_data',
+  BAND_MEMBERS: (bandId: number) => `band:${bandId}:members`,
+  BAND_EVENTS: (bandId: number) => `band:${bandId}:events`,
+  BAND_EVENTS_BY_DATE: (bandId: number, date: string) => `band:${bandId}:events:${date}`,
+  BAND_ATTENDANCE: (bandId: number, eventId: number) => `band:${bandId}:attendance:${eventId}`,
+  BAND_HOLIDAYS: (bandId: number) => `band:${bandId}:holidays`,
 } as const;
 
 /**

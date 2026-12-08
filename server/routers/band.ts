@@ -68,7 +68,10 @@ export async function resolveBandId(ctx: { user: any; localMember: { bandId: num
     }
     return bandId;
   }
-  return requestedBandId ?? 1;
+  if (requestedBandId !== undefined && requestedBandId !== 1) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "未登入用戶只可以查看預設 Band" });
+  }
+  return 1;
 }
 
 /**
@@ -114,8 +117,9 @@ export const bandRouter = router({
 
   getSystemData: publicProcedure
     .input(z.object({ bandId: z.number().int().positive() }).optional())
-    .query(async ({ input }) => {
-    const systemData = await getBandSystemData(input?.bandId ?? 1);
+    .query(async ({ input, ctx }) => {
+    const bandId = await resolveBandId(ctx, input?.bandId);
+    const systemData = await getBandSystemData(bandId);
     if (!systemData) return null;
     const { adminPassword: _adminPassword, viceAdminPassword: _viceAdminPassword, ...publicData } = systemData;
     return publicData;
@@ -222,7 +226,7 @@ export const bandRouter = router({
             url: '/',
             icon: '/logo.png',
             badge: '/logo.png',
-          });
+          }, member.bandId);
         });
         return { success: true, message: "成員密碼驗證成功" };
       }
@@ -235,8 +239,7 @@ export const bandRouter = router({
     .query(async ({ input, ctx }) => {
     const bandId = await resolveBandId(ctx, input?.bandId);
     type MemberPublic = { id: number; name: string; instrument: string | null; color: string; hasPassword: boolean };
-    const useSharedCache = bandId === 1;
-    const cached = useSharedCache ? getFromCache<MemberPublic[]>(CACHE_KEYS.MEMBERS) : undefined;
+    const cached = getFromCache<MemberPublic[]>(CACHE_KEYS.BAND_MEMBERS(bandId));
     if (cached) {
       return cached;
     }
@@ -249,8 +252,8 @@ export const bandRouter = router({
       color,
       hasPassword: !!password,
     }));
-    if (shaped && useSharedCache) {
-      setInCache(CACHE_KEYS.MEMBERS, shaped);
+    if (shaped) {
+      setInCache(CACHE_KEYS.BAND_MEMBERS(bandId), shaped);
     }
     return shaped;
   }),
@@ -269,7 +272,7 @@ export const bandRouter = router({
       const bandId = await resolveBandId(ctx, input.bandId);
       const { bandId: _inputBandId, ...member } = input;
       const result = await addBandMember(member, bandId);
-      deleteFromCache(CACHE_KEYS.MEMBERS);
+      deleteFromCache(CACHE_KEYS.BAND_MEMBERS(bandId));
       const io = getIO();
       if (io) {
         io.sockets.emit("member:added");
@@ -292,7 +295,7 @@ export const bandRouter = router({
       const bandId = await resolveBandId(ctx, input.bandId);
       const { id, bandId: _inputBandId, ...data } = input;
       const result = await updateBandMember(id, data, bandId);
-      deleteFromCache(CACHE_KEYS.MEMBERS);
+      deleteFromCache(CACHE_KEYS.BAND_MEMBERS(bandId));
       const io = getIO();
       if (io) {
         io.sockets.emit("member:updated");
@@ -305,8 +308,8 @@ export const bandRouter = router({
     .mutation(async ({ input, ctx }) => {
       const bandId = await resolveBandId(ctx, input.bandId);
       const result = await deleteBandMember(input.id, bandId);
-      deleteFromCache(CACHE_KEYS.MEMBERS);
-      clearCacheByPrefix("attendance:");
+      deleteFromCache(CACHE_KEYS.BAND_MEMBERS(bandId));
+      clearCacheByPrefix(`band:${bandId}:attendance:`);
       const io = getIO();
       if (io) {
         io.sockets.emit("member:deleted");
@@ -320,14 +323,13 @@ export const bandRouter = router({
     .query(async ({ input, ctx }) => {
     const bandId = await resolveBandId(ctx, input?.bandId);
     type EventWithAttendance = BandEvent & { attendance: Record<string, string> };
-    const useSharedCache = bandId === 1;
-    const cached = useSharedCache ? getFromCache<EventWithAttendance[]>(CACHE_KEYS.EVENTS) : undefined;
+    const cached = getFromCache<EventWithAttendance[]>(CACHE_KEYS.BAND_EVENTS(bandId));
     if (cached) {
       return cached;
     }
     const events = await getBandEvents(bandId);
-    if (events && useSharedCache) {
-      setInCache(CACHE_KEYS.EVENTS, events);
+    if (events) {
+      setInCache(CACHE_KEYS.BAND_EVENTS(bandId), events);
     }
     return events;
   }),
@@ -359,8 +361,8 @@ export const bandRouter = router({
       const bandId = await resolveBandId(ctx, input.bandId);
       const { bandId: _inputBandId, ...event } = input;
       const result = await addBandEvent(event, bandId);
-      deleteFromCache(CACHE_KEYS.EVENTS);
-      deleteFromCache(CACHE_KEYS.EVENTS_BY_DATE(input.date));
+      deleteFromCache(CACHE_KEYS.BAND_EVENTS(bandId));
+      deleteFromCache(CACHE_KEYS.BAND_EVENTS_BY_DATE(bandId, input.date));
       const io = getIO();
       console.log('[Band Router] addEvent - io instance:', io ? 'exists' : 'null');
       if (io) {
@@ -375,6 +377,7 @@ export const bandRouter = router({
         const startTimeStr = formatTimeObjectTo12(input.startTime);
         const endTimeStr = formatTimeObjectTo12(input.endTime);
         await createNotification({
+          bandId,
           title: `🎵 新增活動：${input.title}`,
           message: `類型：${typeText}\n日期：${input.date}\n時間：${startTimeStr} - ${endTimeStr}\n地點：${input.location}`,
           type: "event-added",
@@ -412,9 +415,9 @@ export const bandRouter = router({
       const bandId = await resolveBandId(ctx, input.bandId);
       const { id, bandId: _inputBandId, ...data } = input;
       const result = await updateBandEvent(id, data, bandId);
-      deleteFromCache(CACHE_KEYS.EVENTS);
+      deleteFromCache(CACHE_KEYS.BAND_EVENTS(bandId));
       if (input.date) {
-        deleteFromCache(CACHE_KEYS.EVENTS_BY_DATE(input.date));
+        deleteFromCache(CACHE_KEYS.BAND_EVENTS_BY_DATE(bandId, input.date));
       }
       const io = getIO();
       if (io) {
@@ -426,6 +429,7 @@ export const bandRouter = router({
         const startTimeStr = data.startTime ? formatTimeObjectTo12(data.startTime) : "未變更";
         const endTimeStr = data.endTime ? formatTimeObjectTo12(data.endTime) : "未變更";
         await createNotification({
+          bandId,
           eventId: id,
           title: `🎵 編輯活動：${data.title || "活動"}`,
           message: `日期：${data.date || "未變更"}\n時間：${startTimeStr} - ${endTimeStr}\n地點：${data.location || "未變更"}${data.type ? `\n類型：${typeText}` : ""}`,
@@ -442,14 +446,15 @@ export const bandRouter = router({
       const bandId = await resolveBandId(ctx, input.bandId);
       const result = await deleteBandEvent(input.id, bandId);
       // 清除 EVENTS cache 和相關的 attendance cache
-      deleteFromCache(CACHE_KEYS.EVENTS);
-      clearCacheByPrefix("attendance:");
+      deleteFromCache(CACHE_KEYS.BAND_EVENTS(bandId));
+      clearCacheByPrefix(`band:${bandId}:attendance:`);
       const io = getIO();
       if (io) {
         io.sockets.emit("event:deleted");
       }
       enqueueBackgroundTask("event-deleted notification", async () => {
         await createNotification({
+          bandId,
           eventId: input.id,
           title: `🗑️ 刪除活動 #${input.id}`,
           message: `活動 ID ${input.id} 已被刪除`,
@@ -464,13 +469,13 @@ export const bandRouter = router({
     .input(z.object({ eventId: z.number(), bandId: z.number().int().positive().optional() }))
     .query(async ({ input, ctx }) => {
       const bandId = await resolveBandId(ctx, input.bandId);
-      const cached = getFromCache(CACHE_KEYS.ATTENDANCE(input.eventId));
+      const cached = getFromCache(CACHE_KEYS.BAND_ATTENDANCE(bandId, input.eventId));
       if (cached) {
         return cached;
       }
       const attendance = await getBandAttendance(input.eventId, bandId);
       if (attendance) {
-        setInCache(CACHE_KEYS.ATTENDANCE(input.eventId), attendance);
+        setInCache(CACHE_KEYS.BAND_ATTENDANCE(bandId, input.eventId), attendance);
       }
       return attendance;
     }),
@@ -491,8 +496,8 @@ export const bandRouter = router({
         : await setAttendance(input.eventId, input.memberId, input.status, bandId);
       // Clear both attendance cache AND events cache so the next getEvents refetch
       // returns the updated attendance data instead of stale cached data.
-      deleteFromCache(CACHE_KEYS.ATTENDANCE(input.eventId));
-      deleteFromCache(CACHE_KEYS.EVENTS);
+      deleteFromCache(CACHE_KEYS.BAND_ATTENDANCE(bandId, input.eventId));
+      deleteFromCache(CACHE_KEYS.BAND_EVENTS(bandId));
       const io = getIO();
       if (io) {
         io.sockets.emit("attendance:changed", {
@@ -507,6 +512,7 @@ export const bandRouter = router({
           eventId: input.eventId,
           memberId: input.memberId,
           status: input.status,
+          bandId,
         });
       }
 
@@ -525,12 +531,12 @@ export const bandRouter = router({
       const eventIds = [...new Set(input.changes.map(change => change.eventId))];
       const io = getIO();
       for (const eventId of eventIds) {
-        deleteFromCache(CACHE_KEYS.ATTENDANCE(eventId));
+        deleteFromCache(CACHE_KEYS.BAND_ATTENDANCE(bandId, eventId));
       }
-      deleteFromCache(CACHE_KEYS.EVENTS);
+      deleteFromCache(CACHE_KEYS.BAND_EVENTS(bandId));
       for (const change of input.changes) {
         io?.sockets.emit("attendance:changed", change);
-        queueAttendanceNotification(change);
+        queueAttendanceNotification({ ...change, bandId });
       }
       return {
         success: true,
@@ -552,10 +558,12 @@ export const bandRouter = router({
       z.object({
         id: z.number(),
         deviceId: z.string(),
+        bandId: z.number().int().positive().optional(),
       })
     )
-    .mutation(async ({ input }) => {
-      const res = await acknowledgeNotification(input.id, input.deviceId);
+    .mutation(async ({ input, ctx }) => {
+      const bandId = await resolveBandId(ctx, input.bandId);
+      const res = await acknowledgeNotification(input.id, input.deviceId, bandId);
       const io = getIO();
       if (io) {
         io.sockets.emit("notification:acknowledged", {
@@ -571,14 +579,13 @@ export const bandRouter = router({
     .input(z.object({ bandId: z.number().int().positive() }).optional())
     .query(async ({ input, ctx }) => {
     const bandId = await resolveBandId(ctx, input?.bandId);
-    const useSharedCache = bandId === 1;
-    const cached = useSharedCache ? getFromCache<BandHoliday[]>(CACHE_KEYS.HOLIDAYS) : undefined;
+    const cached = getFromCache<BandHoliday[]>(CACHE_KEYS.BAND_HOLIDAYS(bandId));
     if (cached) {
       return cached;
     }
-    const holidays = await getBandHolidays(input?.bandId ?? 1);
-    if (holidays && useSharedCache) {
-      setInCache(CACHE_KEYS.HOLIDAYS, holidays);
+    const holidays = await getBandHolidays(bandId);
+    if (holidays) {
+      setInCache(CACHE_KEYS.BAND_HOLIDAYS(bandId), holidays);
     }
     return holidays;
   }),
@@ -591,10 +598,11 @@ export const bandRouter = router({
         bandId: z.number().int().positive().optional(),
       })
     )
-    .mutation(async ({ input }) => {
-      deleteFromCache(CACHE_KEYS.HOLIDAYS);
-      const { bandId, ...holiday } = input;
-      const result = await addBandHoliday(holiday, bandId ?? 1);
+    .mutation(async ({ input, ctx }) => {
+      const resolvedBandId = await resolveBandId(ctx, input.bandId);
+      deleteFromCache(CACHE_KEYS.BAND_HOLIDAYS(resolvedBandId));
+      const { bandId: _inputBandId, ...holiday } = input;
+      const result = await addBandHoliday(holiday, resolvedBandId);
       const io = getIO();
       if (io) {
         io.sockets.emit("holiday:added");
@@ -617,9 +625,10 @@ export const bandRouter = router({
         bandId: z.number().int().positive().optional(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      const bandId = await resolveBandId(ctx, input.bandId);
       console.log("[subscribeToPush] User", input.userId, "subscribing to push notifications");
-      const result = await savePushSubscription(input.userId, input.subscription, input.bandId ?? 1);
+      const result = await savePushSubscription(input.userId, input.subscription, bandId);
       return { success: true, message: "Subscribed to push notifications" };
     }),
 
@@ -639,10 +648,12 @@ export const bandRouter = router({
     .input(
       z.object({
         userId: z.number(),
+        bandId: z.number().int().positive().optional(),
       })
     )
-    .query(async ({ input }) => {
-      return await getPushSubscriptionsForUser(input.userId);
+    .query(async ({ input, ctx }) => {
+      const bandId = await resolveBandId(ctx, input.bandId);
+      return await getPushSubscriptionsForUser(input.userId, bandId);
     }),
 
   // Admin Web Push Subscriptions
@@ -650,17 +661,22 @@ export const bandRouter = router({
     .input(
       z.object({
         subscription: z.string().nullable(),
+        bandId: z.number().int().positive().optional(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      const bandId = await resolveBandId(ctx, input.bandId);
       console.log("[updateAdminPushSubscription] Updating admin subscription");
-      const result = await updateAdminPushSubscription(input.subscription);
+      const result = await updateAdminPushSubscription(input.subscription, bandId);
       return { success: true, message: "Admin subscription updated" };
     }),
 
-  getAdminPushSubscription: publicProcedure.query(async () => {
+  getAdminPushSubscription: publicProcedure
+    .input(z.object({ bandId: z.number().int().positive().optional() }).optional())
+    .query(async ({ input, ctx }) => {
+    const bandId = await resolveBandId(ctx, input?.bandId);
     console.log("[getAdminPushSubscription] Fetching admin subscriptions");
-    const subscriptions = await getAdminPushSubscription();
+    const subscriptions = await getAdminPushSubscription(bandId);
     return subscriptions || [];
   }),
 
