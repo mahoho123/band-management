@@ -27,6 +27,11 @@ async function requireBandManager(ctx: any, bandId: number) {
   const identity = ctx.localAdmin?.userId ?? ctx.user?.id;
   if (!identity) throw new TRPCError({ code: "UNAUTHORIZED", message: "請先登入主管帳戶" });
   const userId = currentUserId({ id: identity });
+  // A verified local主管 session is the global Band manager.  Do not require
+  // a separate membership row for every historical or newly created Band.
+  if (ctx.localAdmin) {
+    return { userId, membership: { bandId, role: "owner" as const, status: "active" as const } };
+  }
   const membership = await getBandMembership(userId, bandId);
   if (!membership || (membership.role !== "owner" && membership.role !== "admin")) {
     throw new TRPCError({ code: "FORBIDDEN", message: "只有主管或獲授權的副主席可以管理此 Band" });
@@ -37,13 +42,17 @@ async function requireBandManager(ctx: any, bandId: number) {
 export const workspaceRouter = router({
   list: publicProcedure.query(({ ctx }) => {
     const userId = ctx.localAdmin?.userId ?? ctx.user?.id;
-    return userId ? listAccessibleBands(currentUserId({ id: userId })) : [];
+    return userId
+      ? ctx.localAdmin
+        ? listManagedBands(currentUserId({ id: userId }), true)
+        : listAccessibleBands(currentUserId({ id: userId }))
+      : [];
   }),
 
   manageList: publicProcedure.query(async ({ ctx }) => {
     const identity = ctx.localAdmin?.userId ?? ctx.user?.id;
     if (!identity) throw new TRPCError({ code: "UNAUTHORIZED", message: "請先登入主管帳戶" });
-    return listManagedBands(currentUserId({ id: identity }));
+    return listManagedBands(currentUserId({ id: identity }), Boolean(ctx.localAdmin));
   }),
 
   switch: publicProcedure
@@ -115,7 +124,7 @@ export const workspaceRouter = router({
   memberDirectory: publicProcedure.query(async ({ ctx }) => {
     const identity = ctx.localAdmin?.userId ?? ctx.user?.id;
     if (!identity) throw new TRPCError({ code: "UNAUTHORIZED", message: "請先登入主管帳戶" });
-    return listManagedMemberDirectory(currentUserId({ id: identity }));
+    return listManagedMemberDirectory(currentUserId({ id: identity }), Boolean(ctx.localAdmin));
   }),
 
   moveMember: publicProcedure
@@ -123,7 +132,12 @@ export const workspaceRouter = router({
     .mutation(async ({ ctx, input }) => {
       const identity = ctx.localAdmin?.userId ?? ctx.user?.id;
       if (!identity) throw new TRPCError({ code: "UNAUTHORIZED", message: "請先登入主管帳戶" });
-      const result = await moveBandMember(input.memberId, input.targetBandId, currentUserId({ id: identity }));
+      const result = await moveBandMember(
+        input.memberId,
+        input.targetBandId,
+        currentUserId({ id: identity }),
+        Boolean(ctx.localAdmin),
+      );
       if (!result) throw new TRPCError({ code: "FORBIDDEN", message: "你沒有來源或目標 Band 的管理權限" });
       return result;
     }),

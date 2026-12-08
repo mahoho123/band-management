@@ -21,10 +21,10 @@ export async function listAccessibleBands(userId: number) {
     .where(and(eq(bandMemberships.userId, userId), eq(bandMemberships.status, "active"), eq(bands.isActive, 1)));
 }
 
-export async function listManagedBands(userId: number) {
+export async function listManagedBands(userId: number, isGlobalManager = false) {
   const db = await getDb();
   if (!db) return [];
-  return db
+  const query = db
     .select({
       id: bands.id,
       name: bands.name,
@@ -37,7 +37,23 @@ export async function listManagedBands(userId: number) {
     })
     .from(bandMemberships)
     .innerJoin(bands, eq(bands.id, bandMemberships.bandId))
-    .where(and(eq(bandMemberships.userId, userId), eq(bandMemberships.status, "active")));
+  if (isGlobalManager) {
+    return db
+      .select({
+        id: bands.id,
+        name: bands.name,
+        slug: bands.slug,
+        logoUrl: bands.logoUrl,
+        primaryColor: bands.primaryColor,
+        isActive: bands.isActive,
+        role: bandMemberships.role,
+        membershipStatus: bandMemberships.status,
+      })
+      .from(bands)
+      .leftJoin(bandMemberships, and(eq(bandMemberships.bandId, bands.id), eq(bandMemberships.userId, userId)))
+      .where(eq(bands.isActive, 1));
+  }
+  return query.where(and(eq(bandMemberships.userId, userId), eq(bandMemberships.status, "active")));
 }
 
 export async function getBand(bandId: number) {
@@ -92,10 +108,10 @@ export async function setBandMembership(input: {
   return created[0] ?? null;
 }
 
-export async function listManagedMemberDirectory(userId: number) {
+export async function listManagedMemberDirectory(userId: number, isGlobalManager = false) {
   const db = await getDb();
   if (!db) return [];
-  return db
+  const query = db
     .selectDistinct({
       id: bandMembers.id,
       name: bandMembers.name,
@@ -104,12 +120,16 @@ export async function listManagedMemberDirectory(userId: number) {
       bandName: bands.name,
     })
     .from(bandMembers)
-    .innerJoin(bands, eq(bands.id, bandMembers.bandId))
+    .innerJoin(bands, eq(bands.id, bandMembers.bandId));
+  if (isGlobalManager) {
+    return query.where(eq(bands.isActive, 1));
+  }
+  return query
     .innerJoin(bandMemberships, eq(bandMemberships.bandId, bandMembers.bandId))
     .where(and(eq(bandMemberships.userId, userId), eq(bandMemberships.status, "active")));
 }
 
-export async function moveBandMember(memberId: number, targetBandId: number, managerUserId: number) {
+export async function moveBandMember(memberId: number, targetBandId: number, managerUserId: number, isGlobalManager = false) {
   const db = await getDb();
   if (!db) return null;
   const source = await db.select({ bandId: bandMembers.bandId }).from(bandMembers).where(eq(bandMembers.id, memberId)).limit(1);
@@ -119,7 +139,7 @@ export async function moveBandMember(memberId: number, targetBandId: number, man
     .from(bandMemberships)
     .where(and(eq(bandMemberships.userId, managerUserId), eq(bandMemberships.status, "active")));
   const canManage = new Set(memberships.filter(item => item.role === "owner" || item.role === "admin").map(item => item.bandId));
-  if (!canManage.has(sourceBandId) || !canManage.has(targetBandId)) return null;
+  if (!isGlobalManager && (!canManage.has(sourceBandId) || !canManage.has(targetBandId))) return null;
   await db.update(bandMembers).set({ bandId: targetBandId }).where(eq(bandMembers.id, memberId));
   return { memberId, sourceBandId, targetBandId };
 }
