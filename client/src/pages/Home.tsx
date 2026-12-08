@@ -529,6 +529,19 @@ export default function Home() {
     const parsed = saved ? Number(saved) : 1;
     return Number.isInteger(parsed) && parsed > 0 ? parsed : 1;
   });
+  const [loginBandId, setLoginBandId] = useState<number>(() => {
+    const saved = sessionStorage.getItem("bandActiveBandId");
+    const parsed = saved ? Number(saved) : 1;
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : 1;
+  });
+  const loginBandsQuery = trpc.workspaces.loginList.useQuery(undefined, {
+    staleTime: 30_000,
+    refetchOnWindowFocus: false,
+  });
+  const loginMembersQuery = trpc.band.getLoginMembers.useQuery(
+    { bandId: loginBandId },
+    { staleTime: 30_000, refetchOnWindowFocus: false }
+  );
   const [showBandManagement, setShowBandManagement] = useState(false);
   const [showNotificationCenter, setShowNotificationCenter] = useState(false);
   const [selectedManagementBandId, setSelectedManagementBandId] = useState<number | null>(null);
@@ -667,6 +680,7 @@ export default function Home() {
       void utils.band.getMembers.invalidate();
     },
   });
+  const setMemberPasswordMutation = trpc.band.setMemberPassword.useMutation();
   const deleteMemberMutation = trpc.band.deleteMember.useMutation({
     onMutate: async ({ id }) => {
       await utils.band.getMembers.cancel();
@@ -1060,6 +1074,13 @@ export default function Home() {
     }
   }, [activeBandId, workspacesQuery.data]);
 
+  useEffect(() => {
+    const available = loginBandsQuery.data ?? [];
+    if (available.length > 0 && !available.some(band => band.id === loginBandId)) {
+      setLoginBandId(available[0].id);
+    }
+  }, [loginBandId, loginBandsQuery.data]);
+
   const handleWorkspaceChange = (bandId: number) => {
     if (bandId === activeBandId || switchWorkspaceMutation.isPending) return;
     switchWorkspaceMutation.mutate(
@@ -1365,7 +1386,7 @@ export default function Home() {
   };
 
   const handleMemberLogin = (memberId: number) => {
-    const member = membersQuery.data?.find(m => m.id === memberId);
+    const member = loginMembersQuery.data?.find(m => m.id === memberId);
     if (!member) return;
     if (!member.hasPassword) {
       // First login - show inline set password UI
@@ -1405,8 +1426,8 @@ export default function Home() {
         return showToast("密碼最少需要4個字元", "error");
       if (newPassword !== confirmPassword)
         return showToast("兩次輸入的密碼不一致", "error");
-      updateMemberMutation.mutate(
-        { id: memberId, password: newPassword },
+      setMemberPasswordMutation.mutate(
+        { memberId, password: newPassword },
         {
           onSuccess: () => {
             const newUser = {
@@ -2715,13 +2736,30 @@ export default function Home() {
                   </div>
                 ) : (
                   <>
+                    <div className="mb-2 sm:mb-3">
+                      <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">
+                        選擇 Band
+                      </label>
+                      <select
+                        value={loginBandId}
+                        onChange={e => {
+                          setLoginBandId(Number(e.target.value));
+                          setMemberLoginState(null);
+                        }}
+                        className="w-full px-3 py-2 border border-gray-300 rounded-xl bg-white text-sm sm:text-base focus:ring-2 focus:ring-amber-400 outline-none"
+                      >
+                        {(loginBandsQuery.data || []).map(band => (
+                          <option key={band.id} value={band.id}>{band.name}</option>
+                        ))}
+                      </select>
+                    </div>
                     <div className="space-y-1.5 sm:space-y-2 max-h-48 sm:max-h-64 overflow-y-auto mb-2 sm:mb-4">
-                      {(membersQuery.data || []).length === 0 ? (
+                      {(loginMembersQuery.data || []).length === 0 ? (
                         <p className="text-center text-gray-500 py-4 sm:py-6 text-sm sm:text-base md:text-lg">
                           暫無成員，請先註冊
                         </p>
                       ) : (
-                        (membersQuery.data || []).map(member => (
+                        (loginMembersQuery.data || []).map(member => (
                           <div
                             key={member.id}
                             onClick={() => handleMemberLogin(member.id)}

@@ -43,7 +43,7 @@ import {
   getAdminPushSubscription,
   getUserByOpenId,
 } from "../db";
-import { getBandMembership } from "../workspaceDb";
+import { getBand, getBandMembership } from "../workspaceDb";
 
 // ============================================
 // HELPER FUNCTIONS
@@ -240,7 +240,40 @@ export const bandRouter = router({
       return { success: false, message: "成員密碼錯誤" };
     }),
 
+  setMemberPassword: publicProcedure
+    .input(z.object({ memberId: z.number(), password: z.string().min(4) }))
+    .mutation(async ({ input, ctx }) => {
+      const member = await getBandMemberById(input.memberId);
+      if (!member) return { success: false, message: "成員不存在" };
+      if (member.password) return { success: false, message: "此成員已設定密碼，請輸入現有密碼" };
+      await updateBandMember(input.memberId, { password: input.password }, member.bandId);
+      deleteFromCache(CACHE_KEYS.BAND_MEMBERS(member.bandId));
+      await clearLocalMemberSession(ctx.res, ctx.req);
+      await issueLocalMemberSession(ctx.res, ctx.req, {
+        memberId: member.id,
+        bandId: member.bandId,
+        role: "member",
+        name: member.name,
+      });
+      return { success: true, message: "密碼已設定" };
+    }),
+
   // Members - 使用緩存，Data Shaping：移除密碼明文，改用 hasPassword 標誌
+  getLoginMembers: publicProcedure
+    .input(z.object({ bandId: z.number().int().positive() }))
+    .query(async ({ input }) => {
+      const band = await getBand(input.bandId);
+      if (!band || band.isActive !== 1) return [];
+      const members = await getBandMembers(input.bandId);
+      return members.map(({ id, name, instrument, color, password }) => ({
+        id,
+        name,
+        instrument: instrument ?? null,
+        color,
+        hasPassword: !!password,
+      }));
+    }),
+
   getMembers: publicProcedure
     .input(z.object({ bandId: z.number().int().positive() }).optional())
     .query(async ({ input, ctx }) => {

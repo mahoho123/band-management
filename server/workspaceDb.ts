@@ -21,6 +21,15 @@ export async function listAccessibleBands(userId: number) {
     .where(and(eq(bandMemberships.userId, userId), eq(bandMemberships.status, "active"), eq(bands.isActive, 1)));
 }
 
+export async function listActiveBands() {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select({ id: bands.id, name: bands.name, slug: bands.slug })
+    .from(bands)
+    .where(eq(bands.isActive, 1));
+}
+
 export async function listManagedBands(userId: number, isGlobalManager = false, activeOnly = false) {
   const db = await getDb();
   if (!db) return [];

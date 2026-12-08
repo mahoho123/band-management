@@ -9,6 +9,7 @@ import {
   listBandMemberships,
   listManagedMemberDirectory,
   listManagedBands,
+  listActiveBands,
   listAccessibleBands,
   deleteBandWorkspace,
   getBand,
@@ -42,6 +43,8 @@ async function requireBandManager(ctx: any, bandId: number) {
 }
 
 export const workspaceRouter = router({
+  loginList: publicProcedure.query(() => listActiveBands()),
+
   list: publicProcedure.query(({ ctx }) => {
     const userId = ctx.localAdmin?.userId ?? ctx.user?.id;
     return userId
