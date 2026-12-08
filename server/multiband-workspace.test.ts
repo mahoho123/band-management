@@ -62,6 +62,13 @@ describe("local-only multi-band workspace foundation", () => {
     expect(router).toContain("requireBandManager");
   });
 
+  it("refreshes the management list before selecting a newly created Band", () => {
+    expect(home).toContain("onSuccess: async created =>");
+    expect(home).toContain("await bandManagementQuery.refetch();");
+    expect(home).toContain("setSelectedManagementBandId(createdBandId);");
+    expect(home).toContain('type="button"');
+  });
+
   it("connects the real switcher to the Home header and refreshes scoped data", () => {
     expect(home).toContain('trpc.workspaces.list.useQuery');
     expect(home).toContain('trpc.workspaces.switch.useMutation');

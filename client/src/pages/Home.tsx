@@ -1113,12 +1113,16 @@ export default function Home() {
     createWorkspaceMutation.mutate(
       { name, slug, logoUrl: null, primaryColor: "#D4A017" },
       {
-        onSuccess: created => {
+        onSuccess: async created => {
           setNewBandName("");
           setNewBandSlug("");
-          setSelectedManagementBandId(created?.id ?? activeBandId);
+          // Refresh first so the new owner membership is visible before selecting it.
+          await bandManagementQuery.refetch();
+          await workspacesQuery.refetch();
+          const createdBandId = created?.id ?? activeBandId;
+          setSelectedManagementBandId(createdBandId);
+          setMemberTargetBandId(createdBandId);
           showToast("Band 已建立", "success");
-          refreshWorkspaceManagement();
         },
         onError: error => showToast(error.message || "建立 Band 失敗", "error"),
       },
@@ -3996,6 +4000,7 @@ export default function Home() {
                 <div className="space-y-2">
                   {(bandManagementQuery.data ?? []).map(workspace => (
                     <button
+                      type="button"
                       key={workspace.id}
                       onClick={() => {
                         setSelectedManagementBandId(workspace.id);
