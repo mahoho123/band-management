@@ -26,15 +26,6 @@ if (typeof document !== 'undefined') {
   // 為所有 touchstart 事件添加 passive 監聽，提升滾動性能
   document.addEventListener('touchstart', () => {}, { passive: true });
 
-  // 防止 iOS 雙擊縮放導致的延遲
-  let lastTouchEnd = 0;
-  document.addEventListener('touchend', (e) => {
-    const now = Date.now();
-    if (now - lastTouchEnd <= 300) {
-      e.preventDefault();
-    }
-    lastTouchEnd = now;
-  }, { passive: false });
 }
 
 const queryClient = new QueryClient({

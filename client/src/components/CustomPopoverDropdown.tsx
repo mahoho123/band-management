@@ -75,7 +75,14 @@ export function CustomPopoverDropdown({
   useEffect(() => {
     if (!open) return;
     updatePosition();
-    const handleViewportChange = () => updatePosition();
+    let frame = 0;
+    const handleViewportChange = () => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        updatePosition();
+      });
+    };
     window.addEventListener("resize", handleViewportChange);
     window.addEventListener("scroll", handleViewportChange, true);
     window.visualViewport?.addEventListener("resize", handleViewportChange);
@@ -100,6 +107,7 @@ export function CustomPopoverDropdown({
       window.visualViewport?.removeEventListener("scroll", handleViewportChange);
       document.removeEventListener("pointerdown", handlePointerDown, true);
       document.removeEventListener("keydown", handleKeyDown);
+      if (frame) window.cancelAnimationFrame(frame);
     };
   }, [open, shouldSearch, filteredOptions.length]);
 

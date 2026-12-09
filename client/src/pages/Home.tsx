@@ -626,8 +626,8 @@ export default function Home() {
     { bandId: activeBandId },
     {
       enabled: Boolean(currentUser) && bandScopedQueriesReady,
-      refetchInterval: 7000,
-      refetchIntervalInBackground: true,
+      refetchInterval: 15000,
+      refetchIntervalInBackground: false,
       staleTime: 0,
       refetchOnWindowFocus: true,
       refetchOnMount: true,
@@ -637,8 +637,8 @@ export default function Home() {
     { bandId: activeBandId },
     {
       enabled: currentUser?.role === "admin" && bandScopedQueriesReady,
-      refetchInterval: 7000,
-      refetchIntervalInBackground: true,
+      refetchInterval: 15000,
+      refetchIntervalInBackground: false,
       staleTime: 0,
       refetchOnWindowFocus: true,
       refetchOnMount: true,
@@ -667,7 +667,8 @@ export default function Home() {
     currentUser ? { bandId: activeBandId } : undefined,
     {
     enabled: Boolean(currentUser) && bandScopedQueriesReady,
-    refetchInterval: 10000,
+    refetchInterval: 30000,
+    refetchIntervalInBackground: false,
     staleTime: 0,
     refetchOnWindowFocus: true,
     refetchOnMount: true,
@@ -675,14 +676,16 @@ export default function Home() {
   );
   const membersQuery = trpc.band.getMembers.useQuery({ bandId: activeBandId }, {
     enabled: Boolean(currentUser) && bandScopedQueriesReady,
-    refetchInterval: 10000,
+    refetchInterval: 30000,
+    refetchIntervalInBackground: false,
     staleTime: 0,
     refetchOnWindowFocus: true,
     refetchOnMount: true,
   });
   const eventsQuery = trpc.band.getEvents.useQuery({ bandId: activeBandId }, {
     enabled: Boolean(currentUser) && bandScopedQueriesReady,
-    refetchInterval: 10000,
+    refetchInterval: 30000,
+    refetchIntervalInBackground: false,
     staleTime: 0,
     refetchOnWindowFocus: true,
     refetchOnMount: true,
@@ -5726,7 +5729,7 @@ export default function Home() {
       {toast.visible && (
         <div
           style={{ zIndex: 99999 }}
-          className={`fixed bottom-6 left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:right-6 px-6 py-4 rounded-2xl text-white text-sm font-semibold shadow-2xl toast-${toast.type} animate-in fade-in slide-in-from-bottom-4 flex items-center gap-2 min-w-[220px] max-w-[90vw] sm:max-w-sm`}
+          className={`pointer-events-none fixed bottom-6 left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:right-6 px-6 py-4 rounded-2xl text-white text-sm font-semibold shadow-2xl toast-${toast.type} animate-in fade-in slide-in-from-bottom-4 flex items-center gap-2 min-w-[220px] max-w-[90vw] sm:max-w-sm`}
         >
           {toast.type === "success" && (
             <i className="fas fa-check-circle text-lg flex-shrink-0" />
