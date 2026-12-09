@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-09T06:37:23.107Z",
+  "generatedAt": "2026-12-09T07:55:05.147Z",
   "baseUrl": "https://3000-imegn53v2o93n572zwnor-bf16b134.sg1.manus.computer",
   "viewports": [
     {
@@ -26,7 +26,7 @@
       "target": "/",
       "type": "route",
       "status": "PASS",
-      "uiMs": 330,
+      "uiMs": 371,
       "note": "首頁可渲染"
     },
     {
@@ -140,7 +140,7 @@
       "target": "/",
       "type": "route",
       "status": "PASS",
-      "uiMs": 134,
+      "uiMs": 157,
       "note": "首頁可渲染"
     },
     {

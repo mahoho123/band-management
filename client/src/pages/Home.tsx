@@ -1154,6 +1154,7 @@ export default function Home() {
   const [showWhatsAppGuide, setShowWhatsAppGuide] = useState(false);
   const [showPushNotificationSettings, setShowPushNotificationSettings] =
     useState(false);
+  const [showMobileMore, setShowMobileMore] = useState(false);
   const [autoEnableNotifications, setAutoEnableNotifications] = useState(false);
   const [whatsAppMessage, setWhatsAppMessage] = useState("");
   const [whatsAppMode, setWhatsAppMode] = useState<
@@ -4417,7 +4418,7 @@ export default function Home() {
       )}
 
       {/* Main Content */}
-      <div className="responsive-page-shell responsive-surface">
+      <div className="responsive-page-shell responsive-surface" data-mobile-nav="true">
         {/* Header */}
         <div className="glass-panel rounded-lg sm:rounded-xl md:rounded-2xl p-3 sm:p-4 md:p-5 shadow-lg mb-3 sm:mb-4 md:mb-6">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4">
@@ -4539,7 +4540,7 @@ export default function Home() {
           </div>
 
           {/* Navigation */}
-          <div className="flex min-w-0 gap-1 sm:gap-2 mt-3 sm:mt-4 md:mt-5 pt-3 sm:pt-4 md:pt-5 border-t border-gray-100 flex-wrap">
+          <div className="hidden min-w-0 gap-1 sm:gap-2 mt-3 sm:mt-4 md:mt-5 pt-3 sm:pt-4 md:pt-5 border-t border-gray-100 flex-wrap md:flex">
             <button
               onClick={() => setCurrentView("calendar")}
               onPointerEnter={() => prefetchViewData("calendar")}
@@ -5241,6 +5242,146 @@ export default function Home() {
           </div>
         )}
       </div>
+
+      {currentUser && (
+        <>
+          <nav
+            aria-label="手機主導航"
+            className="fixed inset-x-0 bottom-0 z-[950] grid grid-cols-4 gap-1 border-t border-amber-200 bg-[#fffaf0]/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 shadow-[0_-8px_24px_rgba(91,65,32,0.12)] backdrop-blur md:hidden"
+          >
+            <button
+              type="button"
+              onClick={() => setCurrentView("calendar")}
+              className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11px] font-semibold leading-4 ${currentView === "calendar" ? "bg-amber-200 text-amber-950" : "text-gray-600 hover:bg-amber-100"}`}
+              aria-current={currentView === "calendar" ? "page" : undefined}
+            >
+              <i className="fas fa-calendar-alt text-base" aria-hidden="true" />
+              <span>月曆</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setCurrentView("list")}
+              className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11px] font-semibold leading-4 ${currentView === "list" ? "bg-amber-200 text-amber-950" : "text-gray-600 hover:bg-amber-100"}`}
+              aria-current={currentView === "list" ? "page" : undefined}
+            >
+              <i className="fas fa-list text-base" aria-hidden="true" />
+              <span>活動</span>
+            </button>
+            {currentUser.role === "admin" ? (
+              <button
+                type="button"
+                onClick={() => setCurrentView("members")}
+                className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11px] font-semibold leading-4 ${currentView === "members" ? "bg-amber-200 text-amber-950" : "text-gray-600 hover:bg-amber-100"}`}
+                aria-current={currentView === "members" ? "page" : undefined}
+              >
+                <i className="fas fa-users text-base" aria-hidden="true" />
+                <span>成員</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowNotificationCenter(true)}
+                className="flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11px] font-semibold leading-4 text-gray-600 hover:bg-amber-100"
+              >
+                <i className="fas fa-bell text-base" aria-hidden="true" />
+                <span>通知</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowMobileMore(true)}
+              className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11px] font-semibold leading-4 ${showMobileMore ? "bg-amber-200 text-amber-950" : "text-gray-600 hover:bg-amber-100"}`}
+              aria-expanded={showMobileMore}
+              aria-controls="mobile-more-panel"
+            >
+              <i className="fas fa-ellipsis-h text-base" aria-hidden="true" />
+              <span>更多</span>
+            </button>
+          </nav>
+
+          {showMobileMore && (
+            <div
+              className="fixed inset-0 z-[1100] bg-black/30 md:hidden"
+              onClick={() => setShowMobileMore(false)}
+              role="presentation"
+            >
+              <div
+                id="mobile-more-panel"
+                role="dialog"
+                aria-label="更多功能"
+                className="absolute inset-x-0 bottom-0 max-h-[calc(100dvh-1rem)] overflow-y-auto overscroll-contain rounded-t-3xl border border-amber-200 bg-[#fffaf0] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-12px_35px_rgba(91,65,32,0.2)]"
+                onClick={event => event.stopPropagation()}
+              >
+                <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-amber-300" />
+                <div className="mb-3 flex min-w-0 items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <h2 className="text-base font-bold text-gray-800">更多功能</h2>
+                    <p className="break-words text-xs leading-5 text-gray-500">
+                      {workspacesQuery.data?.find(workspace => workspace.id === activeBandId)?.name ?? "目前 Band"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowMobileMore(false)}
+                    className="shrink-0 rounded-lg px-2 py-1 text-gray-500 hover:bg-amber-100"
+                    aria-label="關閉更多功能"
+                  >
+                    ✕
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => { setShowMobileMore(false); setShowNotificationCenter(true); }}
+                    className="flex min-h-12 items-center gap-2 rounded-xl border border-amber-200 bg-white px-3 py-2 text-left text-sm font-medium text-gray-700 hover:bg-amber-100"
+                  >
+                    <i className="fas fa-bell w-5 text-center text-amber-700" aria-hidden="true" />
+                    通知中心
+                  </button>
+                  {currentUser.role === "admin" && (
+                    <button
+                      type="button"
+                      onClick={() => { setShowMobileMore(false); handleOpenBandManagement(); }}
+                      className="flex min-h-12 items-center gap-2 rounded-xl border border-amber-200 bg-white px-3 py-2 text-left text-sm font-medium text-gray-700 hover:bg-amber-100"
+                    >
+                      <i className="fas fa-layer-group w-5 text-center text-amber-700" aria-hidden="true" />
+                      Band 管理
+                    </button>
+                  )}
+                  {currentUser.role === "admin" && (
+                    <button
+                      type="button"
+                      onClick={() => { setShowMobileMore(false); setShowPushNotificationSettings(true); }}
+                      className="flex min-h-12 items-center gap-2 rounded-xl border border-amber-200 bg-white px-3 py-2 text-left text-sm font-medium text-gray-700 hover:bg-amber-100"
+                    >
+                      <i className="fas fa-bell w-5 text-center text-amber-700" aria-hidden="true" />
+                      通知設定
+                    </button>
+                  )}
+                  <a
+                    href={EQUIPMENT_LOAN_EMBED_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setShowMobileMore(false)}
+                    className="flex min-h-12 items-center gap-2 rounded-xl border border-amber-200 bg-white px-3 py-2 text-left text-sm font-medium text-gray-700 hover:bg-amber-100"
+                  >
+                    <i className="fas fa-toolbox w-5 text-center text-amber-700" aria-hidden="true" />
+                    器材借用
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => { setShowMobileMore(false); setShowWhatsAppGuide(true); }}
+                    className="flex min-h-12 items-center gap-2 rounded-xl border border-amber-200 bg-white px-3 py-2 text-left text-sm font-medium text-gray-700 hover:bg-amber-100"
+                  >
+                    <i className="fas fa-question-circle w-5 text-center text-amber-700" aria-hidden="true" />
+                    幫助
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </>
+      )}
 
       {/* Toast */}
       {toast.visible && (

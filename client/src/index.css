@@ -730,6 +730,12 @@ html {
   overflow-wrap: anywhere;
 }
 
+@media (max-width: 767px) {
+  [data-mobile-nav="true"] {
+    padding-bottom: 6rem;
+  }
+}
+
 .equipment-iframe {
   display: block;
   width: 100%;
