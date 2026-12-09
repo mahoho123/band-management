@@ -70,4 +70,12 @@ describe("Band access boundaries", () => {
     expect(source).toContain("updateBandSystemData(input.adminPassword, bandId)");
     expect(source).toContain("verifyViceAdminPassword(input.password, bandId)");
   });
+
+  it("binds vice-admin login to the selected Band and replaces stale sessions", () => {
+    const source = readFileSync(resolve(import.meta.dirname, "routers/band.ts"), "utf8");
+    expect(source).toContain("bandId: z.number().int().positive().optional()");
+    expect(source).toContain("const bandId = input.bandId ?? 1");
+    expect(source).toContain("clearLocalMemberSession(ctx.res, ctx.req);");
+    expect(source).toContain("return result.success ? { ...result, bandId } : result;");
+  });
 });

@@ -193,15 +193,18 @@ export const bandRouter = router({
     }),
 
   verifyViceAdminPassword: publicProcedure
-    .input(z.object({ password: z.string() }))
+    .input(z.object({ password: z.string(), bandId: z.number().int().positive().optional() }))
     .mutation(async ({ input, ctx }) => {
       assertPasswordRateLimit(`vice-admin:${getRequestIdentifier(ctx.req)}`);
-      const bandId = await resolveBandId(ctx);
+      // Login must use the Band selected on the login screen, not a stale
+      // member/vice-admin cookie from an earlier login in the same browser.
+      const bandId = input.bandId ?? 1;
       const result = await verifyViceAdminPassword(input.password, bandId);
       if (result.success) {
+        clearLocalMemberSession(ctx.res, ctx.req);
         await issueLocalViceAdminSession(ctx.res, ctx.req, bandId);
       }
-      return result;
+      return result.success ? { ...result, bandId } : result;
     }),
 
   updateViceAdminPassword: publicProcedure

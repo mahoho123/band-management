@@ -1747,6 +1747,12 @@ export default function Home() {
       utils.band.getHolidays.invalidate(),
       utils.band.getUnreadNotifications.invalidate(),
     ]);
+    // The login mutation has just replaced the cookie. Refetch the authoritative
+    // session immediately so permission queries cannot start with the previous
+    // role/Band cached by React Query.
+    void utils.auth.localSession.invalidate();
+    void utils.workspaces.myPermissions.invalidate({ bandId });
+    void localSessionQuery.refetch();
   };
 
   const handleMemberLogin = (memberId: number) => {
@@ -1854,10 +1860,13 @@ export default function Home() {
     e.preventDefault();
     if (verifyViceAdminPasswordMutation.isPending) return;
     verifyViceAdminPasswordMutation.mutate(
-      { password: viceAdminLoginPassword },
+      { password: viceAdminLoginPassword, bandId: loginBandId },
       {
         onSuccess: result => {
           if (result.success) {
+            const authenticatedBandId = "bandId" in result ? result.bandId : loginBandId;
+            syncMemberBandAfterLogin(authenticatedBandId);
+            localStorage.setItem("bandLastLoginBandId", String(authenticatedBandId));
             const user = {
               id: "vice-admin" as const,
               role: "vice-admin" as const,
@@ -3215,6 +3224,23 @@ export default function Home() {
                 onSubmit={handleViceAdminLogin}
                 className="space-y-2 sm:space-y-3 md:space-y-4"
               >
+                <div>
+                  <label htmlFor="vice-login-band" className="block text-sm sm:text-base md:text-lg font-medium text-gray-700 mb-1.5 sm:mb-2">
+                    選擇樂隊
+                  </label>
+                  <select
+                    id="vice-login-band"
+                    value={loginBandSelected && loginBandId > 0 ? String(loginBandId) : ""}
+                    onChange={e => handleLoginBandChange(Number(e.target.value))}
+                    className="w-full px-3 sm:px-4 py-2.5 sm:py-3 border border-amber-300 rounded-lg sm:rounded-xl bg-white text-gray-800 focus:ring-2 focus:ring-amber-400 outline-none text-sm sm:text-base md:text-lg"
+                    disabled={loginBandsQuery.isLoading || (loginBandsQuery.data ?? []).length === 0}
+                  >
+                    <option value="" disabled hidden>選擇樂隊</option>
+                    {(loginBandsQuery.data ?? []).map(band => (
+                      <option key={band.id} value={band.id}>{band.name}</option>
+                    ))}
+                  </select>
+                </div>
                 <div>
                   <label className="block text-sm sm:text-base md:text-lg font-medium text-gray-700 mb-1.5 sm:mb-2">
                     副主席密碼
