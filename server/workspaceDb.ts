@@ -121,16 +121,30 @@ export async function setBandMembership(input: {
 }) {
   const db = await getDb();
   if (!db) return null;
-  const existing = await db.select().from(bandMemberships)
-    .where(and(eq(bandMemberships.bandId, input.bandId), eq(bandMemberships.userId, input.userId))).limit(1);
-  if (existing[0]) {
-    await db.update(bandMemberships).set({ role: input.role, status: input.status }).where(eq(bandMemberships.id, existing[0].id));
-    return { ...existing[0], role: input.role, status: input.status };
-  }
-  await db.insert(bandMemberships).values(input);
-  const created = await db.select().from(bandMemberships)
-    .where(and(eq(bandMemberships.bandId, input.bandId), eq(bandMemberships.userId, input.userId))).limit(1);
-  return created[0] ?? null;
+  return db.transaction(async tx => {
+    // 「admin」係每個 Band 的副主席角色：設定新副主席前，先將同一
+    // Band 其他 active admin 降回普通會員，確保一隊最多一名副主席。
+    if (input.role === "admin" && input.status === "active") {
+      await tx.update(bandMemberships)
+        .set({ role: "member" })
+        .where(and(
+          eq(bandMemberships.bandId, input.bandId),
+          eq(bandMemberships.role, "admin"),
+          eq(bandMemberships.status, "active"),
+        ));
+    }
+
+    const existing = await tx.select().from(bandMemberships)
+      .where(and(eq(bandMemberships.bandId, input.bandId), eq(bandMemberships.userId, input.userId))).limit(1);
+    if (existing[0]) {
+      await tx.update(bandMemberships).set({ role: input.role, status: input.status }).where(eq(bandMemberships.id, existing[0].id));
+      return { ...existing[0], role: input.role, status: input.status };
+    }
+    await tx.insert(bandMemberships).values(input);
+    const created = await tx.select().from(bandMemberships)
+      .where(and(eq(bandMemberships.bandId, input.bandId), eq(bandMemberships.userId, input.userId))).limit(1);
+    return created[0] ?? null;
+  });
 }
 
 export async function listManagedMemberDirectory(userId: number, isGlobalManager = false) {

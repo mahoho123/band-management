@@ -613,6 +613,13 @@ export default function Home() {
     enabled: selectedManagementBandId !== null,
     staleTime: 0,
   });
+  const managementMembershipsQuery = trpc.workspaces.memberships.useQuery(
+    { bandId: managementMembershipBandId },
+    {
+      enabled: selectedManagementBandId !== null,
+      staleTime: 0,
+    },
+  );
   // tRPC queries
   // ref  // refetchInterval 降至 30 秒，依賴 Socket.IO 即時推送來更新資料
   // staleTime 30s 避免重新窗口焦點時不必要的重新載入
@@ -738,6 +745,30 @@ export default function Home() {
     },
     onSettled: () => {
       void utils.workspaces.memberDirectory.invalidate();
+      void utils.workspaces.list.invalidate();
+    },
+  });
+  const setMembershipMutation = trpc.workspaces.setMembership.useMutation({
+    onMutate: async input => {
+      await utils.workspaces.memberships.cancel({ bandId: input.bandId });
+      const previousMemberships = utils.workspaces.memberships.getData({ bandId: input.bandId });
+      utils.workspaces.memberships.setData({ bandId: input.bandId }, old =>
+        old?.map(membership =>
+          input.role === "admin" && input.status === "active" && membership.role === "admin"
+            ? { ...membership, role: "member" as const }
+            : membership.userId === input.userId
+              ? { ...membership, role: input.role, status: input.status }
+              : membership,
+        ),
+      );
+      return { previousMemberships };
+    },
+    onError: (error, input, context) => {
+      utils.workspaces.memberships.setData({ bandId: input.bandId }, context?.previousMemberships);
+      showToast(error.message || "更新副主席失敗，已還原畫面", "error");
+    },
+    onSettled: (_data, _error, input) => {
+      void utils.workspaces.memberships.invalidate({ bandId: input.bandId });
       void utils.workspaces.list.invalidate();
     },
   });
@@ -4444,6 +4475,58 @@ export default function Home() {
                   </div>
                   {(memberDirectoryQuery.data ?? []).length === 0 && <p className="mt-2 text-xs text-blue-700">目前沒有可管理的會員。</p>}
                 </form>
+
+                <section className="rounded-xl border border-amber-200 bg-amber-50 p-3">
+                  <div className="mb-2 flex min-w-0 items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h4 className="font-semibold text-amber-900">設定此 Band 的副主席</h4>
+                      <p className="mt-1 text-xs leading-5 text-amber-800">副主席使用自己原有的 Manus 登入帳戶，只可以管理被指定的 Band；每隊最多一名。</p>
+                    </div>
+                    <span className="shrink-0 rounded-full bg-amber-200 px-2 py-1 text-[11px] font-semibold text-amber-900">每隊 1 名</span>
+                  </div>
+                  {managementMembershipsQuery.isFetching && (managementMembershipsQuery.data ?? []).length === 0 ? (
+                    <p className="py-3 text-center text-xs text-amber-800">載入 Band 成員…</p>
+                  ) : managementMembershipsQuery.isError ? (
+                    <p className="py-3 text-center text-xs text-red-600">成員權限載入失敗，請重新選擇 Band。</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {(managementMembershipsQuery.data ?? []).filter(membership => membership.status !== "suspended").map(membership => {
+                        const isViceChair = membership.role === "admin" && membership.status === "active";
+                        const isOwner = membership.role === "owner";
+                        return (
+                          <div key={membership.id} className="flex min-w-0 items-center justify-between gap-2 rounded-lg border border-amber-200 bg-white px-3 py-2">
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-sm font-medium text-gray-800">{membership.name || membership.email || `使用者 #${membership.userId}`}</p>
+                              <p className="truncate text-xs leading-5 text-gray-500">{isOwner ? "主管" : isViceChair ? "副主席" : "會員"}</p>
+                            </div>
+                            {isOwner ? (
+                              <span className="shrink-0 px-2 py-1 text-xs text-gray-400">主管不可更改</span>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={setMembershipMutation.isPending}
+                                onClick={() => setMembershipMutation.mutate({
+                                  bandId: managementMembershipBandId,
+                                  userId: membership.userId,
+                                  role: isViceChair ? "member" : "admin",
+                                  status: "active",
+                                }, {
+                                  onSuccess: () => showToast(isViceChair ? "已解除副主席權限" : "已設為此 Band 副主席", "success"),
+                                })}
+                                className={`shrink-0 rounded-lg px-3 py-2 text-xs font-semibold transition-colors disabled:opacity-50 ${isViceChair ? "border border-gray-200 bg-white text-gray-700 hover:bg-gray-50" : "bg-amber-600 text-white hover:bg-amber-700"}`}
+                              >
+                                {isViceChair ? "解除副主席" : "設為副主席"}
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                      {(managementMembershipsQuery.data ?? []).filter(membership => membership.status !== "suspended").length === 0 && (
+                        <p className="py-3 text-center text-xs text-amber-800">此 Band 暫時沒有可設定的 Manus 使用者。</p>
+                      )}
+                    </div>
+                  )}
+                </section>
               </div>
             </div>
           </div>

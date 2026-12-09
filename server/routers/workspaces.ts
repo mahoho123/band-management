@@ -145,7 +145,7 @@ export const workspaceRouter = router({
     .mutation(async ({ ctx, input }) => {
       await requireBandManager(ctx, input.bandId);
       if (input.role === "owner") {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "不能由此介面新增另一位主管；副主席請選擇管理員角色" });
+        throw new TRPCError({ code: "BAD_REQUEST", message: "不能由此介面新增另一位主管；每隊副主席請選擇副主席角色" });
       }
       return setBandMembership(input);
     }),

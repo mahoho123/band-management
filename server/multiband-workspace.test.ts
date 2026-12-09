@@ -64,6 +64,18 @@ describe("local-only multi-band workspace foundation", () => {
     expect(router).toContain("requireBandManager");
   });
 
+  it("treats admin membership as one Band-scoped vice chair", () => {
+    expect(router).toContain('role: z.enum(["owner", "admin", "member"])');
+    expect(router).toContain("副主席");
+    const workspaceDb = readFileSync(resolve(root, "server/workspaceDb.ts"), "utf8");
+    expect(workspaceDb).toContain('eq(bandMemberships.role, "admin")');
+    expect(workspaceDb).toContain('set({ role: "member" })');
+    expect(home).toContain("trpc.workspaces.memberships.useQuery");
+    expect(home).toContain("trpc.workspaces.setMembership.useMutation");
+    expect(home).toContain("設為副主席");
+    expect(home).toContain("解除副主席");
+  });
+
   it("refreshes the management list before selecting a newly created Band", () => {
     expect(home).toContain("setSelectedManagementBandId(createdBandId);");
     expect(home).toContain("utils.workspaces.manageList.invalidate()");
