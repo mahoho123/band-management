@@ -1486,6 +1486,13 @@ export default function Home() {
 
   // Handle system data changes
   useEffect(() => {
+    // An authenticated user switching workspaces is not a first-time setup
+    // flow. Keep the current session and let the new Band data load normally.
+    if (currentUser) {
+      setShowSetupModal(false);
+      setShowLoginModal(false);
+      return;
+    }
     if (systemDataQuery.isLoading) {
       return;
     }
@@ -2683,10 +2690,11 @@ export default function Home() {
 
   // Loading state
   if (
-    systemDataQuery.isLoading ||
-    membersQuery.isLoading ||
-    eventsQuery.isLoading ||
-    holidaysQuery.isLoading
+    !currentUser &&
+    (systemDataQuery.isLoading ||
+      membersQuery.isLoading ||
+      eventsQuery.isLoading ||
+      holidaysQuery.isLoading)
   ) {
     return (
       <div
