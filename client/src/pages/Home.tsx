@@ -13,9 +13,11 @@ import { EQUIPMENT_LOAN_EMBED_URL } from "@shared/equipmentLoan";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import { AdminPushSubscription } from "@/components/AdminPushSubscription";
 import PWAInstallPrompt from "@/components/PWAInstallPrompt";
+import { BandWorkspaceSwitcher } from "@/components/BandWorkspaceSwitcher";
 
 
 import { trpc } from "@/lib/trpc";
+import { useRoute } from "wouter";
 import {
   buildEventDates,
   commitRepeatDates,
@@ -523,6 +525,56 @@ export default function Home() {
   // 啟用實時同步
   useRealtimeSync();
 
+  const [, bandRouteParams] = useRoute("/band/:slug");
+  const bandSlug = bandRouteParams?.slug;
+
+  const [activeBandId, setActiveBandId] = useState<number>(() => {
+    const saved = sessionStorage.getItem("bandActiveBandId");
+    const parsed = saved ? Number(saved) : 1;
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : 1;
+  });
+  const [loginBandId, setLoginBandId] = useState<number>(() => {
+    const saved = sessionStorage.getItem("bandActiveBandId");
+    const parsed = saved ? Number(saved) : 1;
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : 1;
+  });
+  const loginBandsQuery = trpc.workspaces.loginList.useQuery(undefined, {
+    staleTime: 30_000,
+    refetchOnWindowFocus: false,
+  });
+  const loginMembersQuery = trpc.band.getLoginMembers.useQuery(
+    { bandId: loginBandId },
+    {
+      enabled: !bandSlug || Boolean(loginBandsQuery.data?.some(band => band.slug === bandSlug)),
+      staleTime: 30_000,
+      refetchOnWindowFocus: false,
+    }
+  );
+  const loginBandName = bandSlug
+    ? (loginBandsQuery.data?.find(band => band.slug === bandSlug)?.name ?? "載入 Band…")
+    : (loginBandsQuery.data?.find(band => band.id === loginBandId)?.name ?? "目前 Band");
+  const [showBandManagement, setShowBandManagement] = useState(false);
+  const [showNotificationCenter, setShowNotificationCenter] = useState(false);
+  const [selectedManagementBandId, setSelectedManagementBandId] = useState<number | null>(null);
+  const workspacesQuery = trpc.workspaces.list.useQuery(undefined, {
+    staleTime: 30_000,
+    refetchOnWindowFocus: false,
+  });
+  const bandManagementQuery = trpc.workspaces.manageList.useQuery(undefined, {
+    enabled: false,
+    staleTime: 10_000,
+  });
+  const managementMembershipBandId = selectedManagementBandId ?? activeBandId;
+  const memberDirectoryQuery = trpc.workspaces.memberDirectory.useQuery(undefined, {
+    enabled: selectedManagementBandId !== null,
+    staleTime: 10_000,
+  });
+  const unreadNotificationsQuery = trpc.band.getUnreadNotifications.useQuery(undefined, {
+    staleTime: 5_000,
+    refetchInterval: 15_000,
+    refetchOnWindowFocus: false,
+  });
+
   // tRPC queries
   // ref  // refetchInterval 降至 30 秒，依賴 Socket.IO 即時推送來更新資料
   // staleTime 30s 避免重新窗口焦點時不必要的重新載入
@@ -538,8 +590,6 @@ export default function Home() {
     refetchOnWindowFocus: false,
     refetchOnMount: true,
   });
-  // The server filters Test Members on published hosts; every member UI uses this response.
-  const visibleMembers = membersQuery.data || [];
   const eventsQuery = trpc.band.getEvents.useQuery(undefined, {
     refetchInterval: 30000,
     staleTime: 30000,
@@ -554,6 +604,111 @@ export default function Home() {
   });
 
   const utils = trpc.useUtils();
+  const switchWorkspaceMutation = trpc.workspaces.switch.useMutation();
+  const createWorkspaceMutation = trpc.workspaces.create.useMutation({
+    onMutate: async input => {
+      await Promise.all([utils.workspaces.list.cancel(), utils.workspaces.manageList.cancel()]);
+      const previousList = utils.workspaces.list.getData();
+      const previousManageList = utils.workspaces.manageList.getData();
+      const optimistic = { ...input, id: optimisticMemberIdRef.current--, logoUrl: input.logoUrl ?? null, primaryColor: input.primaryColor ?? "#D4A017", isActive: 1, role: "owner" as const, membershipStatus: "active" as const };
+      utils.workspaces.list.setData(undefined, old => old ? [...old, optimistic] : [optimistic]);
+      utils.workspaces.manageList.setData(undefined, old => old ? [...old, optimistic] : [optimistic]);
+      return { previousList, previousManageList };
+    },
+    onError: (_error, _input, context) => {
+      utils.workspaces.list.setData(undefined, context?.previousList);
+      utils.workspaces.manageList.setData(undefined, context?.previousManageList);
+    },
+    onSettled: () => {
+      void utils.workspaces.list.invalidate();
+      void utils.workspaces.manageList.invalidate();
+    },
+  });
+  const renameWorkspaceMutation = trpc.workspaces.rename.useMutation({
+    onMutate: async input => {
+      await Promise.all([utils.workspaces.list.cancel(), utils.workspaces.manageList.cancel()]);
+      const previousList = utils.workspaces.list.getData();
+      const previousManageList = utils.workspaces.manageList.getData();
+      const update = <T extends { id: number; name: string }>(old: T[] | undefined) => old?.map(item => item.id === input.bandId ? { ...item, name: input.name } : item);
+      utils.workspaces.list.setData(undefined, old => update(old));
+      utils.workspaces.manageList.setData(undefined, old => update(old));
+      return { previousList, previousManageList };
+    },
+    onError: (_error, _input, context) => {
+      utils.workspaces.list.setData(undefined, context?.previousList);
+      utils.workspaces.manageList.setData(undefined, context?.previousManageList);
+    },
+    onSettled: () => {
+      void utils.workspaces.list.invalidate();
+      void utils.workspaces.manageList.invalidate();
+    },
+  });
+  const setWorkspaceActiveMutation = trpc.workspaces.setActive.useMutation({
+    onMutate: async input => {
+      await Promise.all([utils.workspaces.list.cancel(), utils.workspaces.manageList.cancel()]);
+      const previousList = utils.workspaces.list.getData();
+      const previousManageList = utils.workspaces.manageList.getData();
+      const update = <T extends { id: number; isActive: number }>(old: T[] | undefined) => old?.map(item => item.id === input.bandId ? { ...item, isActive: input.isActive ? 1 : 0 } : item);
+      utils.workspaces.list.setData(undefined, old => update(old));
+      utils.workspaces.manageList.setData(undefined, old => update(old));
+      return { previousList, previousManageList };
+    },
+    onError: (_error, _input, context) => {
+      utils.workspaces.list.setData(undefined, context?.previousList);
+      utils.workspaces.manageList.setData(undefined, context?.previousManageList);
+    },
+    onSettled: () => {
+      void utils.workspaces.list.invalidate();
+      void utils.workspaces.manageList.invalidate();
+    },
+  });
+  const deleteWorkspaceMutation = trpc.workspaces.delete.useMutation({
+    onMutate: async input => {
+      await Promise.all([utils.workspaces.list.cancel(), utils.workspaces.manageList.cancel()]);
+      const previousList = utils.workspaces.list.getData();
+      const previousManageList = utils.workspaces.manageList.getData();
+      utils.workspaces.list.setData(undefined, old => old?.filter(item => item.id !== input.bandId));
+      utils.workspaces.manageList.setData(undefined, old => old?.filter(item => item.id !== input.bandId));
+      return { previousList, previousManageList };
+    },
+    onError: (_error, _input, context) => {
+      utils.workspaces.list.setData(undefined, context?.previousList);
+      utils.workspaces.manageList.setData(undefined, context?.previousManageList);
+    },
+    onSettled: () => {
+      void utils.workspaces.list.invalidate();
+      void utils.workspaces.manageList.invalidate();
+    },
+  });
+  const moveMemberMutation = trpc.workspaces.moveMember.useMutation({
+    onMutate: async input => {
+      await utils.workspaces.memberDirectory.cancel();
+      const previousDirectory = utils.workspaces.memberDirectory.getData();
+      const targetBand = workspacesQuery.data?.find(workspace => workspace.id === input.targetBandId);
+      utils.workspaces.memberDirectory.setData(undefined, old => old?.map(member => member.id === input.memberId ? { ...member, bandId: input.targetBandId, bandName: targetBand?.name ?? member.bandName } : member));
+      return { previousDirectory };
+    },
+    onError: (_error, _input, context) => {
+      utils.workspaces.memberDirectory.setData(undefined, context?.previousDirectory);
+    },
+    onSettled: () => {
+      void utils.workspaces.memberDirectory.invalidate();
+      void utils.workspaces.list.invalidate();
+    },
+  });
+  const acknowledgeNotificationMutation = trpc.band.acknowledgeNotification.useMutation({
+    onMutate: async ({ id }) => {
+      await utils.band.getUnreadNotifications.cancel();
+      const previous = utils.band.getUnreadNotifications.getData();
+      utils.band.getUnreadNotifications.setData(undefined, old => old?.filter(notification => notification.id !== id));
+      return { previous };
+    },
+    onError: (_error, _input, context) => {
+      utils.band.getUnreadNotifications.setData(undefined, context?.previous);
+      showToast("更新通知狀態失敗，已還原畫面", "error");
+    },
+    onSettled: () => void utils.band.getUnreadNotifications.invalidate(),
+  });
   const optimisticEventIdRef = useRef(-1);
   const optimisticMemberIdRef = useRef(-1);
   const optimisticHolidayIdRef = useRef(-1);
@@ -634,6 +789,7 @@ export default function Home() {
       void utils.band.getMembers.invalidate();
     },
   });
+  const setMemberPasswordMutation = trpc.band.setMemberPassword.useMutation();
   const deleteMemberMutation = trpc.band.deleteMember.useMutation({
     onMutate: async ({ id }) => {
       await utils.band.getMembers.cancel();
@@ -666,7 +822,7 @@ export default function Home() {
       const previousEvents = utils.band.getEvents.getData();
       const optimisticEvent = {
         id: optimisticEventIdRef.current--,
-        bandId: 1,
+        bandId: activeBandId,
         title: input.title,
         date: input.date,
         startTime: input.startTime ?? null,
@@ -821,7 +977,7 @@ export default function Home() {
       await utils.band.getHolidays.cancel();
       const optimisticHoliday = {
         id: optimisticHolidayIdRef.current--,
-        bandId: 1,
+        bandId: activeBandId,
         date: input.date,
         name: input.name,
         createdAt: new Date(),
@@ -934,6 +1090,11 @@ export default function Home() {
   const [regInstrument, setRegInstrument] = useState("");
   const [regPassword, setRegPassword] = useState("");
   const [regConfirm, setRegConfirm] = useState("");
+  const [newBandName, setNewBandName] = useState("");
+  const [newBandSlug, setNewBandSlug] = useState("");
+  const [renameBandName, setRenameBandName] = useState("");
+  const [selectedBandMemberId, setSelectedBandMemberId] = useState<number | null>(null);
+  const [memberTargetBandId, setMemberTargetBandId] = useState<number | null>(null);
 
   // Admin WhatsApp Number
   // Event form
@@ -1011,6 +1172,201 @@ export default function Home() {
     },
     []
   );
+
+  useEffect(() => {
+    const available = workspacesQuery.data ?? [];
+    if (available.length === 0) return;
+    const routeBand = bandSlug
+      ? available.find(workspace => workspace.slug === bandSlug)
+      : undefined;
+    if (routeBand && routeBand.id !== activeBandId) {
+      // A Band short URL is a workspace boundary. Align the admin session
+      // before rendering Band-scoped queries from the previous workspace.
+      if (!switchWorkspaceMutation.isPending) {
+        switchWorkspaceMutation.mutate(
+          { bandId: routeBand.id },
+          {
+            onSuccess: () => {
+              setActiveBandId(routeBand.id);
+              sessionStorage.setItem("bandActiveBandId", String(routeBand.id));
+              setSelectedEventId(null);
+              setSelectedDates(new Set());
+              setSelectedEventIds(new Set());
+              setFilterByDate(null);
+              setCurrentView("calendar");
+              void Promise.all([
+                utils.band.getSystemData.invalidate(),
+                utils.band.getMembers.invalidate(),
+                utils.band.getEvents.invalidate(),
+                utils.band.getHolidays.invalidate(),
+                utils.band.getUnreadNotifications.invalidate(),
+              ]);
+            },
+          },
+        );
+      }
+      return;
+    }
+    if (!available.some(workspace => workspace.id === activeBandId)) {
+      const firstBandId = available[0].id;
+      setActiveBandId(firstBandId);
+      sessionStorage.setItem("bandActiveBandId", String(firstBandId));
+    }
+  }, [activeBandId, bandSlug, switchWorkspaceMutation.isPending, workspacesQuery.data]);
+
+  useEffect(() => {
+    const available = loginBandsQuery.data ?? [];
+    const routeBand = bandSlug
+      ? available.find(band => band.slug === bandSlug)
+      : undefined;
+    if (routeBand && routeBand.id !== loginBandId) {
+      setLoginBandId(routeBand.id);
+      setMemberLoginState(null);
+      return;
+    }
+    if (available.length > 0 && !available.some(band => band.id === loginBandId)) {
+      setLoginBandId(available[0].id);
+    }
+  }, [bandSlug, loginBandId, loginBandsQuery.data]);
+
+  const handleWorkspaceChange = (bandId: number) => {
+    if (bandId === activeBandId || switchWorkspaceMutation.isPending) return;
+    switchWorkspaceMutation.mutate(
+      { bandId },
+      {
+        onSuccess: () => {
+          setActiveBandId(bandId);
+          sessionStorage.setItem("bandActiveBandId", String(bandId));
+          setSelectedEventId(null);
+          setSelectedDates(new Set());
+          setSelectedEventIds(new Set());
+          setFilterByDate(null);
+          setCurrentView("calendar");
+          void Promise.all([
+            utils.band.getSystemData.invalidate(),
+            utils.band.getMembers.invalidate(),
+            utils.band.getEvents.invalidate(),
+            utils.band.getHolidays.invalidate(),
+            utils.band.getUnreadNotifications.invalidate(),
+          ]);
+          showToast("已切換工作區", "success");
+        },
+        onError: error => {
+          showToast(error.message || "切換工作區失敗", "error");
+        },
+      },
+    );
+  };
+
+  const handleOpenBandManagement = () => {
+    setSelectedManagementBandId(activeBandId);
+    setMemberTargetBandId(activeBandId);
+    setRenameBandName(workspacesQuery.data?.find(workspace => workspace.id === activeBandId)?.name ?? "");
+    setShowBandManagement(true);
+    void bandManagementQuery.refetch();
+  };
+
+  const handleCreateWorkspace = (event: React.FormEvent) => {
+    event.preventDefault();
+    const name = newBandName.trim();
+    const slug = newBandSlug.trim() || name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    if (!name || !slug) {
+      showToast("請輸入 Band 名稱及有效網址代號", "error");
+      return;
+    }
+    createWorkspaceMutation.mutate(
+      { name, slug, logoUrl: null, primaryColor: "#D4A017" },
+      {
+        onSuccess: created => {
+          setNewBandName("");
+          setNewBandSlug("");
+          const createdBandId = created?.id ?? activeBandId;
+          setSelectedManagementBandId(createdBandId);
+          setMemberTargetBandId(createdBandId);
+          showToast("Band 已建立", "success");
+        },
+        onError: error => showToast(error.message || "建立 Band 失敗", "error"),
+      },
+    );
+  };
+
+  const handleRenameWorkspace = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!selectedManagementBandId || !renameBandName.trim()) return;
+    renameWorkspaceMutation.mutate(
+      { bandId: selectedManagementBandId, name: renameBandName.trim() },
+      {
+        onSuccess: () => {
+          showToast("Band 名稱已更新", "success");
+        },
+        onError: error => showToast(error.message || "更新 Band 名稱失敗", "error"),
+      },
+    );
+  };
+
+  const handleToggleWorkspace = (bandId: number, isActive: boolean) => {
+    setWorkspaceActiveMutation.mutate(
+      { bandId, isActive },
+      {
+        onSuccess: () => {
+          showToast(isActive ? "Band 已啟用" : "Band 已停用", "success");
+        },
+        onError: error => showToast(error.message || "更新 Band 狀態失敗", "error"),
+      },
+    );
+  };
+
+  const handleDeleteWorkspace = (bandId: number, bandName: string) => {
+    if (bandId === 1) {
+      showToast("不能刪除預設 Band", "error");
+      return;
+    }
+    if (!window.confirm(`確定要永久刪除「${bandName}」？刪除後只會移除 Band 及會員關聯，不能復原。`)) return;
+    deleteWorkspaceMutation.mutate(
+      { bandId },
+      {
+        onSuccess: () => {
+          if (selectedManagementBandId === bandId) {
+            setSelectedManagementBandId(activeBandId === bandId ? 1 : activeBandId);
+          }
+          showToast("Band 已刪除", "success");
+        },
+        onError: error => showToast(error.message || "刪除 Band 失敗", "error"),
+      },
+    );
+  };
+
+  const handleMoveMember = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!selectedBandMemberId || !memberTargetBandId) {
+      showToast("請選擇會員及目標 Band", "error");
+      return;
+    }
+    moveMemberMutation.mutate(
+      { memberId: selectedBandMemberId, targetBandId: memberTargetBandId },
+      {
+        onSuccess: () => {
+          setSelectedBandMemberId(null);
+          showToast("會員所屬 Band 已更新", "success");
+        },
+        onError: error => showToast(error.message || "更新會員 Band 失敗", "error"),
+      },
+    );
+  };
+
+  const handleAcknowledgeNotification = (id: number) => {
+    const deviceId = localStorage.getItem("bandDeviceId") || (() => {
+      const generated = typeof crypto !== "undefined" && "randomUUID" in crypto
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      localStorage.setItem("bandDeviceId", generated);
+      return generated;
+    })();
+    acknowledgeNotificationMutation.mutate(
+      { id, deviceId },
+      { onSuccess: () => void unreadNotificationsQuery.refetch() },
+    );
+  };
 
   const prefetchViewData = useCallback(
     (view: "calendar" | "list" | "members") => {
@@ -1144,6 +1500,9 @@ export default function Home() {
             };
             setCurrentUser(user);
             sessionStorage.setItem("bandCurrentUser", JSON.stringify(user));
+            setActiveBandId(1);
+            sessionStorage.setItem("bandActiveBandId", "1");
+            void workspacesQuery.refetch();
             setShowLoginModal(false);
             setAdminLoginPassword("");
             setAutoEnableNotifications(false);
@@ -1159,8 +1518,25 @@ export default function Home() {
     );
   };
 
+  const syncMemberBandAfterLogin = (bandId: number) => {
+    setActiveBandId(bandId);
+    setLoginBandId(bandId);
+    sessionStorage.setItem("bandActiveBandId", String(bandId));
+    setSelectedEventId(null);
+    setFilterByDate(null);
+    setSelectedDates(new Set());
+    setSelectedEventIds(new Set());
+    void Promise.all([
+      utils.band.getSystemData.invalidate(),
+      utils.band.getMembers.invalidate(),
+      utils.band.getEvents.invalidate(),
+      utils.band.getHolidays.invalidate(),
+      utils.band.getUnreadNotifications.invalidate(),
+    ]);
+  };
+
   const handleMemberLogin = (memberId: number) => {
-    const member = visibleMembers.find(m => m.id === memberId);
+    const member = loginMembersQuery.data?.find(m => m.id === memberId);
     if (!member) return;
     if (!member.hasPassword) {
       // First login - show inline set password UI
@@ -1200,10 +1576,15 @@ export default function Home() {
         return showToast("密碼最少需要4個字元", "error");
       if (newPassword !== confirmPassword)
         return showToast("兩次輸入的密碼不一致", "error");
-      updateMemberMutation.mutate(
-        { id: memberId, password: newPassword },
+      setMemberPasswordMutation.mutate(
+        { memberId, password: newPassword },
         {
-          onSuccess: () => {
+          onSuccess: result => {
+            if (!result.success || !result.bandId) {
+              showToast(result.message || "設定密碼失敗", "error");
+              return;
+            }
+            syncMemberBandAfterLogin(result.bandId);
             const newUser = {
               id: memberId,
               role: "member" as const,
@@ -1225,6 +1606,7 @@ export default function Home() {
         {
           onSuccess: result => {
             if (result.success) {
+              if (result.bandId) syncMemberBandAfterLogin(result.bandId);
               const newUser = {
                 id: memberId,
                 role: "member" as const,
@@ -1294,7 +1676,7 @@ export default function Home() {
       return showToast("密碼最少需要4個字元", "error");
     if (regPassword !== regConfirm)
       return showToast("兩次輸入的密碼不一致", "error");
-    if (visibleMembers.some(m => m.name === regName.trim()))
+    if (membersQuery.data?.some(m => m.name === regName.trim()))
       return showToast("此名稱已被使用", "error");
     if (addMemberMutation.isPending) return;
 
@@ -1665,7 +2047,7 @@ export default function Home() {
   // MEMBER MANAGEMENT
   // ============================================
   const handleResetMemberPassword = (memberId: number) => {
-    const member = visibleMembers.find(m => m.id === memberId);
+    const member = membersQuery.data?.find(m => m.id === memberId);
     if (!member) return;
     setResetPasswordState({
       type: "member",
@@ -1829,7 +2211,7 @@ export default function Home() {
   // ============================================
   const generateAttendanceSummary = (event: BandEvent) => {
     const attendance = event.attendance;
-    const members = visibleMembers;
+    const members = membersQuery.data || [];
     const going = members
       .filter(m => attendance[String(m.id)] === "going")
       .map(m => m.name)
@@ -2510,13 +2892,17 @@ export default function Home() {
                   </div>
                 ) : (
                   <>
+                    <div className="mb-2 sm:mb-3 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2.5">
+                      <div className="text-xs text-amber-700">正在登入 Band</div>
+                      <div className="font-semibold text-amber-900 text-sm sm:text-base">{loginBandName}</div>
+                    </div>
                     <div className="space-y-1.5 sm:space-y-2 max-h-48 sm:max-h-64 overflow-y-auto mb-2 sm:mb-4">
-                      {(visibleMembers).length === 0 ? (
+                      {(loginMembersQuery.data || []).length === 0 ? (
                         <p className="text-center text-gray-500 py-4 sm:py-6 text-sm sm:text-base md:text-lg">
                           暫無成員，請先註冊
                         </p>
                       ) : (
-                        (visibleMembers).map(member => (
+                        (loginMembersQuery.data || []).map(member => (
                           <div
                             key={member.id}
                             onClick={() => handleMemberLogin(member.id)}
@@ -3337,7 +3723,7 @@ export default function Home() {
                           <p className="text-amber-800 font-medium text-sm mb-0.5">
                             你好，
                             {
-                              (visibleMembers).find(
+                              (membersQuery.data || []).find(
                                 m => m.id === currentUser.id
                               )?.name
                             }
@@ -3411,14 +3797,14 @@ export default function Home() {
                                     )
                                   </h5>
                                   <div className="space-y-1">
-                                    {(visibleMembers).filter(
+                                    {(membersQuery.data || []).filter(
                                       m => attendance[String(m.id)] === "going"
                                     ).length === 0 ? (
                                       <p className="text-xs text-gray-500">
                                         暫無
                                       </p>
                                     ) : (
-                                      (visibleMembers)
+                                      (membersQuery.data || [])
                                         .filter(
                                           m =>
                                             attendance[String(m.id)] === "going"
@@ -3447,7 +3833,7 @@ export default function Home() {
                                     )
                                   </h5>
                                   <div className="space-y-1">
-                                    {(visibleMembers).filter(
+                                    {(membersQuery.data || []).filter(
                                       m =>
                                         attendance[String(m.id)] === "not-going"
                                     ).length === 0 ? (
@@ -3455,7 +3841,7 @@ export default function Home() {
                                         暫無
                                       </p>
                                     ) : (
-                                      (visibleMembers)
+                                      (membersQuery.data || [])
                                         .filter(
                                           m =>
                                             attendance[String(m.id)] ===
@@ -3485,7 +3871,7 @@ export default function Home() {
                                     )
                                   </h5>
                                   <div className="space-y-1">
-                                    {(visibleMembers).filter(
+                                    {(membersQuery.data || []).filter(
                                       m =>
                                         attendance[String(m.id)] === "unknown"
                                     ).length === 0 ? (
@@ -3493,7 +3879,7 @@ export default function Home() {
                                         暫無
                                       </p>
                                     ) : (
-                                      (visibleMembers)
+                                      (membersQuery.data || [])
                                         .filter(
                                           m =>
                                             attendance[String(m.id)] ===
@@ -3520,12 +3906,12 @@ export default function Home() {
                     {/* Show all members with attendance buttons - Admin only */}
                     {currentUser?.role === "admin" && (
                       <div className="space-y-2">
-                        {(visibleMembers).length === 0 ? (
+                        {(membersQuery.data || []).length === 0 ? (
                           <p className="text-center text-gray-500 py-4 text-sm">
                             暫無成員
                           </p>
                         ) : (
-                          (visibleMembers).map(member => {
+                          (membersQuery.data || []).map(member => {
                             const status =
                               selectedEvent.attendance[String(member.id)];
                             return (
@@ -3790,6 +4176,110 @@ export default function Home() {
         </div>
       )}
 
+      {/* Band Workspace Management Modal */}
+      {showBandManagement && currentUser?.role === "admin" && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-2 sm:p-4 backdrop-blur-sm overflow-y-auto">
+          <div className="glass-panel rounded-xl sm:rounded-2xl w-full max-w-3xl p-4 sm:p-6 modal-enter shadow-2xl my-2 sm:my-4 max-h-[92vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h3 className="text-lg sm:text-xl font-bold text-gray-800">Band 工作區管理</h3>
+                <p className="text-xs text-gray-500 mt-1">建立、改名、停用 Band，並設定副主席及會員可管理的 Band。</p>
+              </div>
+              <button onClick={() => setShowBandManagement(false)} className="text-gray-400 hover:text-gray-600 text-xl">✕</button>
+            </div>
+
+            <form onSubmit={handleCreateWorkspace} className="rounded-xl border border-amber-200 bg-amber-50 p-3 mb-4">
+              <h4 className="font-semibold text-amber-900 mb-2">建立新 Band</h4>
+              <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2">
+                <input value={newBandName} onChange={event => setNewBandName(event.target.value)} placeholder="Band 名稱" className="rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-amber-300" />
+                <input value={newBandSlug} onChange={event => setNewBandSlug(event.target.value)} placeholder="網址代號（例如 test-band）" className="rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-amber-300" />
+                <button type="submit" disabled={createWorkspaceMutation.isPending} className="band-gradient rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">建立 Band</button>
+              </div>
+            </form>
+
+            <div className="grid grid-cols-1 md:grid-cols-[0.9fr_1.1fr] gap-4">
+              <div className="rounded-xl border border-gray-200 bg-white p-3">
+                <h4 className="font-semibold text-gray-800 mb-2">我的 Band</h4>
+                <div className="space-y-2">
+                  {(bandManagementQuery.data ?? []).map(workspace => (
+                    <button
+                      type="button"
+                      key={workspace.id}
+                      onClick={() => {
+                        setSelectedManagementBandId(workspace.id);
+                        setRenameBandName(workspace.name);
+                      }}
+                      className={`w-full text-left rounded-lg border px-3 py-2 transition-all ${selectedManagementBandId === workspace.id ? "border-amber-400 bg-amber-50" : "border-gray-200 hover:border-amber-200"}`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-medium text-gray-800 truncate">{workspace.name}</span>
+                        <span className={`text-[11px] rounded-full px-2 py-0.5 ${workspace.isActive === 1 ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"}`}>
+                          {workspace.isActive === 1 ? "使用中" : "已停用"}
+                        </span>
+                      </div>
+                      <span className="text-xs text-gray-500">{workspace.role === "owner" ? "主管" : "副主席"} · {workspace.slug}</span>
+                    </button>
+                  ))}
+                  {(bandManagementQuery.data ?? []).length === 0 && <p className="text-sm text-gray-500 py-4 text-center">尚未載入 Band</p>}
+                </div>
+              </div>
+
+              <div className="space-y-4">
+                <form onSubmit={handleRenameWorkspace} className="rounded-xl border border-gray-200 bg-white p-3">
+                  <h4 className="font-semibold text-gray-800 mb-2">Band 設定</h4>
+                  <div className="flex gap-2">
+                    <input value={renameBandName} onChange={event => setRenameBandName(event.target.value)} placeholder="選擇 Band 後改名" className="min-w-0 flex-1 rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-amber-300" />
+                    <button type="submit" disabled={!selectedManagementBandId || renameWorkspaceMutation.isPending} className="rounded-lg bg-gray-800 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">儲存名稱</button>
+                  </div>
+                  {selectedManagementBandId && (
+                    <button type="button" onClick={() => {
+                      const selected = bandManagementQuery.data?.find(workspace => workspace.id === selectedManagementBandId);
+                      if (selected) handleToggleWorkspace(selected.id, selected.isActive !== 1);
+                    }} className="mt-2 text-xs font-medium text-amber-700 hover:text-amber-900">
+                      {bandManagementQuery.data?.find(workspace => workspace.id === selectedManagementBandId)?.isActive === 1 ? "停用此 Band" : "重新啟用此 Band"}
+                    </button>
+                  )}
+                  {selectedManagementBandId && selectedManagementBandId !== 1 && (
+                    <button
+                      type="button"
+                      disabled={deleteWorkspaceMutation.isPending}
+                      onClick={() => {
+                        const selected = bandManagementQuery.data?.find(workspace => workspace.id === selectedManagementBandId);
+                        if (selected) handleDeleteWorkspace(selected.id, selected.name);
+                      }}
+                      className="mt-2 block text-xs font-medium text-red-600 hover:text-red-800 disabled:opacity-50"
+                    >
+                      刪除 Band
+                    </button>
+                  )}
+                </form>
+
+                <form onSubmit={handleMoveMember} className="rounded-xl border border-blue-200 bg-blue-50 p-3">
+                  <h4 className="font-semibold text-blue-900 mb-1">設定會員所屬 Band</h4>
+                  <p className="text-xs text-blue-700 mb-2">直接選擇現有會員及目標 Band，完成後按套用。</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2">
+                    <select value={selectedBandMemberId ?? ""} onChange={event => setSelectedBandMemberId(event.target.value ? Number(event.target.value) : null)} className="rounded-lg border border-blue-200 bg-white px-2 py-2 text-sm">
+                      <option value="">選擇會員</option>
+                      {(memberDirectoryQuery.data ?? []).map(member => (
+                        <option key={`${member.id}-${member.bandId}`} value={member.id}>{member.name}（{member.bandName}）</option>
+                      ))}
+                    </select>
+                    <select value={memberTargetBandId ?? ""} onChange={event => setMemberTargetBandId(event.target.value ? Number(event.target.value) : null)} className="rounded-lg border border-blue-200 bg-white px-2 py-2 text-sm">
+                      <option value="">選擇目標 Band</option>
+                      {(bandManagementQuery.data ?? []).filter(workspace => workspace.isActive === 1).map(workspace => (
+                        <option key={workspace.id} value={workspace.id}>{workspace.name}</option>
+                      ))}
+                    </select>
+                    <button type="submit" disabled={!selectedBandMemberId || !memberTargetBandId || moveMemberMutation.isPending} className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">套用</button>
+                  </div>
+                  {(memberDirectoryQuery.data ?? []).length === 0 && <p className="mt-2 text-xs text-blue-700">目前沒有可管理的會員。</p>}
+                </form>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Push Notification Settings Modal */}
       {showPushNotificationSettings && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-2 sm:p-4 backdrop-blur-sm overflow-y-auto">
@@ -3818,6 +4308,38 @@ export default function Home() {
             >
               關閉
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Current Band Notification Center */}
+      {showNotificationCenter && currentUser && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-2 sm:p-4 backdrop-blur-sm overflow-y-auto">
+          <div className="glass-panel rounded-xl sm:rounded-2xl w-full max-w-xl p-4 sm:p-6 modal-enter shadow-2xl my-2 sm:my-4 max-h-[85vh] overflow-y-auto">
+            <div className="flex items-start justify-between gap-3 mb-4">
+              <div>
+                <h3 className="text-lg sm:text-xl font-bold text-gray-800 flex items-center gap-2"><i className="fas fa-bell text-amber-500" />通知中心</h3>
+                <p className="mt-1 text-xs text-amber-800">目前 Band：<strong>{workspacesQuery.data?.find(workspace => workspace.id === activeBandId)?.name ?? "目前 Band"}</strong></p>
+              </div>
+              <button onClick={() => setShowNotificationCenter(false)} className="text-gray-400 hover:text-gray-600 text-xl">✕</button>
+            </div>
+            <div className="space-y-2">
+              {(unreadNotificationsQuery.data ?? []).map(notification => (
+                <div key={notification.id} className="rounded-xl border border-amber-100 bg-amber-50/70 p-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-gray-800">{notification.title}</p>
+                      <p className="mt-1 whitespace-pre-line text-sm text-gray-600">{notification.message}</p>
+                      <p className="mt-2 text-[11px] text-gray-400">{new Date(notification.createdAt).toLocaleString("zh-HK")}</p>
+                    </div>
+                    <button onClick={() => handleAcknowledgeNotification(notification.id)} className="shrink-0 rounded-lg bg-white px-2.5 py-1.5 text-xs font-medium text-amber-700 hover:bg-amber-100">已查看</button>
+                  </div>
+                </div>
+              ))}
+              {(unreadNotificationsQuery.data ?? []).length === 0 && (
+                <div className="py-10 text-center text-sm text-gray-500"><i className="fas fa-check-circle mb-2 block text-2xl text-green-500" />目前 Band 沒有未讀通知</div>
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -3937,6 +4459,30 @@ export default function Home() {
             </div>
             {currentUser ? (
               <div className="flex items-center gap-2 sm:gap-3 w-full sm:w-auto justify-between sm:justify-end">
+                {currentUser.role === "admin" && (workspacesQuery.data?.length ?? 0) > 1 && (
+                  <BandWorkspaceSwitcher
+                    workspaces={workspacesQuery.data ?? []}
+                    activeBandId={activeBandId}
+                    onChange={handleWorkspaceChange}
+                    disabled={switchWorkspaceMutation.isPending}
+                  />
+                )}
+                <button
+                  onClick={() => setShowNotificationCenter(true)}
+                  className="relative rounded-xl border border-amber-200 bg-white/80 px-3 py-2 text-amber-700 shadow-sm hover:bg-amber-50 transition-all"
+                  title="目前 Band 通知"
+                  aria-label="開啟目前 Band 通知"
+                >
+                  <i className="fas fa-bell" />
+                  {(unreadNotificationsQuery.data?.length ?? 0) > 0 && (
+                    <span className="absolute -right-1 -top-1 min-w-4 h-4 rounded-full bg-red-500 px-1 text-[10px] leading-4 text-white">
+                      {unreadNotificationsQuery.data?.length}
+                    </span>
+                  )}
+                </button>
+                <span className="hidden md:inline-flex max-w-48 truncate rounded-full bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800">
+                  {workspacesQuery.data?.find(workspace => workspace.id === activeBandId)?.name ?? "目前 Band"}
+                </span>
                 <div className="text-right hidden sm:block">
                   <p className="text-xs sm:text-sm font-medium text-gray-800 truncate">
                     {currentUser.name}
@@ -3993,7 +4539,7 @@ export default function Home() {
               },
               {
                 label: "成員人數",
-                value: (visibleMembers).length,
+                value: (membersQuery.data || []).length,
                 icon: "fa-users",
                 color: "text-amber-700",
               },
@@ -4040,6 +4586,16 @@ export default function Home() {
               >
                 <i className="fas fa-users" />
                 <span>成員管理</span>
+              </button>
+            )}
+            {currentUser?.role === "admin" && (
+              <button
+                onClick={handleOpenBandManagement}
+                className="nav-tab text-xs sm:text-sm px-2 sm:px-3 py-1.5 sm:py-2"
+                title="管理 Band 工作區及 membership"
+              >
+                <i className="fas fa-layer-group" />
+                <span>Band 管理</span>
               </button>
             )}
             <a
@@ -4415,7 +4971,7 @@ export default function Home() {
                                 return (
                                   <>
                                     {/* Going */}
-                                    {(visibleMembers).filter(
+                                    {(membersQuery.data || []).filter(
                                       m => attendance[String(m.id)] === "going"
                                     ).length > 0 && (
                                       <div className="text-xs">
@@ -4423,7 +4979,7 @@ export default function Home() {
                                           ✓ 出席
                                         </span>
                                         <span className="text-gray-700">
-                                          {(visibleMembers)
+                                          {(membersQuery.data || [])
                                             .filter(
                                               m =>
                                                 attendance[String(m.id)] ===
@@ -4435,7 +4991,7 @@ export default function Home() {
                                       </div>
                                     )}
                                     {/* Not Going */}
-                                    {(visibleMembers).filter(
+                                    {(membersQuery.data || []).filter(
                                       m =>
                                         attendance[String(m.id)] === "not-going"
                                     ).length > 0 && (
@@ -4444,7 +5000,7 @@ export default function Home() {
                                           ✗ 不出席
                                         </span>
                                         <span className="text-gray-700">
-                                          {(visibleMembers)
+                                          {(membersQuery.data || [])
                                             .filter(
                                               m =>
                                                 attendance[String(m.id)] ===
@@ -4456,7 +5012,7 @@ export default function Home() {
                                       </div>
                                     )}
                                     {/* Unknown */}
-                                    {(visibleMembers).filter(
+                                    {(membersQuery.data || []).filter(
                                       m =>
                                         attendance[String(m.id)] === "unknown"
                                     ).length > 0 && (
@@ -4465,7 +5021,7 @@ export default function Home() {
                                           ? 待確認
                                         </span>
                                         <span className="text-gray-700">
-                                          {(visibleMembers)
+                                          {(membersQuery.data || [])
                                             .filter(
                                               m =>
                                                 attendance[String(m.id)] ===
@@ -4489,7 +5045,7 @@ export default function Home() {
                               <div className="flex gap-1 flex-wrap">
                                 {Object.entries(event.attendance).map(
                                   ([memberId, status]) => {
-                                    const member = visibleMembers.find(
+                                    const member = membersQuery.data?.find(
                                       m => m.id === parseInt(memberId)
                                     );
                                     if (!member) return null;
@@ -4604,14 +5160,14 @@ export default function Home() {
               />
             </div>
 
-            {(visibleMembers).length === 0 ? (
+            {(membersQuery.data || []).length === 0 ? (
               <div className="text-center py-12 text-gray-500">
                 <i className="fas fa-users text-4xl mb-3 text-gray-300 block" />
                 <p>暫無成員</p>
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {(visibleMembers).map(member => {
+                {(membersQuery.data || []).map(member => {
                   // Filter events by selected month
                   const monthEvents = (eventsQuery.data || []).filter(
                     (e: BandEvent) => {

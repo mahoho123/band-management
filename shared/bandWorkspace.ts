@@ -13,6 +13,7 @@ export interface BandWorkspace {
   slug: string;
   logoUrl?: string | null;
   primaryColor?: string;
+  isActive?: number;
 }
 
 export interface BandWorkspaceMembership {

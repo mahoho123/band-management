@@ -34,10 +34,11 @@ export interface PushNotificationPayload {
  */
 export async function sendPushNotificationToUser(
   userId: number,
-  payload: PushNotificationPayload
+  payload: PushNotificationPayload,
+  bandId?: number,
 ): Promise<void> {
   try {
-    const subscriptions = await getPushSubscriptionsForUser(userId);
+    const subscriptions = await getPushSubscriptionsForUser(userId, bandId);
     
     if (subscriptions.length === 0) {
       console.log(`[webpush] No subscriptions found for user ${userId}`);
@@ -85,11 +86,12 @@ export async function sendPushNotificationToUser(
  * Supports multiple devices/subscriptions
  */
 export async function sendPushNotificationToAdmins(
-  payload: PushNotificationPayload
+  payload: PushNotificationPayload,
+  bandId?: number,
 ): Promise<void> {
   try {
     // Get all admin subscriptions for multi-device support
-    const subscriptions = await getAdminPushSubscription();
+    const subscriptions = await getAdminPushSubscription(bandId);
     
     if (!subscriptions || subscriptions.length === 0) {
       console.log('[webpush] No admin subscriptions found');

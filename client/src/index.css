@@ -100,6 +100,25 @@
     overflow-x: hidden;
     overflow-wrap: anywhere;
   }
+  button,
+  [role="button"],
+  a[href],
+  select,
+  input[type="checkbox"],
+  input[type="radio"] {
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    will-change: transform;
+    transform: translateZ(0);
+    transition: transform 80ms linear, box-shadow 80ms linear, opacity 80ms linear;
+  }
+  button:not(:disabled):active,
+  [role="button"]:not([aria-disabled="true"]):active {
+    transform: translate3d(0, 1px, 0) scale(0.98);
+  }
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]),
   [type="button"]:not(:disabled),

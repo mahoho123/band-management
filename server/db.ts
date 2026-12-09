@@ -100,6 +100,13 @@ export async function getBandMembers(bandId = 1) {
   return await db.select().from(bandMembers).where(eq(bandMembers.bandId, bandId));
 }
 
+export async function getBandMemberById(id: number) {
+  const db = await getDb();
+  if (!db) return null;
+  const result = await db.select().from(bandMembers).where(eq(bandMembers.id, id)).limit(1);
+  return result[0] ?? null;
+}
+
 export async function addBandMember(member: InsertBandMember, bandId = 1) {
   const db = await getDb();
   if (!db) return null;
@@ -356,7 +363,7 @@ export async function markNotificationAsRead(id: number) {
   return await db.update(bandNotifications).set({ isRead: 1 }).where(eq(bandNotifications.id, id));
 }
 
-export async function acknowledgeNotification(id: number, deviceId: string) {
+export async function acknowledgeNotification(id: number, deviceId: string, bandId = 1) {
   const db = await getDb();
   if (!db) return null;
   return await db
@@ -366,7 +373,7 @@ export async function acknowledgeNotification(id: number, deviceId: string) {
       isRead: 1,
       ackByDevice: deviceId,
     })
-    .where(eq(bandNotifications.id, id));
+    .where(and(eq(bandNotifications.id, id), eq(bandNotifications.bandId, bandId)));
 }
 
 export async function markAllNotificationsAsRead() {
@@ -415,15 +422,15 @@ export async function savePushSubscription(userId: number, subscription: any, ba
   }
 }
 
-export async function getPushSubscriptionsForUser(userId: number) {
+export async function getPushSubscriptionsForUser(userId: number, bandId?: number) {
   const db = await getDb();
   if (!db) return [];
   
   try {
-    return await db
-      .select()
-      .from(pushSubscriptions)
-      .where(eq(pushSubscriptions.userId, userId));
+    const conditions = bandId === undefined
+      ? eq(pushSubscriptions.userId, userId)
+      : and(eq(pushSubscriptions.userId, userId), eq(pushSubscriptions.bandId, bandId));
+    return await db.select().from(pushSubscriptions).where(conditions);
   } catch (error) {
     console.error("[getPushSubscriptionsForUser] Error:", error);
     return [];
@@ -479,16 +486,16 @@ export async function updateAdminPushSubscription(subscription: string | null, b
 // Admin user ID constant
 const ADMIN_USER_ID = 0;
 
-export async function getAdminPushSubscription() {
+export async function getAdminPushSubscription(bandId?: number) {
   // Returns all admin subscriptions for multi-device support
   const db = await getDb();
   if (!db) return [];
   
   try {
-    return await db
-      .select()
-      .from(pushSubscriptions)
-      .where(eq(pushSubscriptions.userId, ADMIN_USER_ID));
+    const conditions = bandId === undefined
+      ? eq(pushSubscriptions.userId, ADMIN_USER_ID)
+      : and(eq(pushSubscriptions.userId, ADMIN_USER_ID), eq(pushSubscriptions.bandId, bandId));
+    return await db.select().from(pushSubscriptions).where(conditions);
   } catch (error) {
     console.error("[getAdminPushSubscription] Error:", error);
     return [];

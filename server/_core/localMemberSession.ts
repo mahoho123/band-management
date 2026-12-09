@@ -43,10 +43,10 @@ export async function issueLocalMemberSession(res: Response, req: Request, sessi
   await issueSession(res, req, LOCAL_MEMBER_COOKIE_NAME, session);
 }
 
-export async function issueLocalAdminSession(res: Response, req: Request, name = "主管", userId?: number) {
+export async function issueLocalAdminSession(res: Response, req: Request, name = "主管", userId?: number, bandId = 1) {
   await issueSession(res, req, LOCAL_ADMIN_COOKIE_NAME, {
     memberId: 0,
-    bandId: 1,
+    bandId,
     role: "member",
     name,
     ...(userId ? { userId } : {}),
