@@ -541,6 +541,10 @@ export default function Home() {
   });
   // 只接收目前 active Band 的 realtime invalidation，避免跨 Band 廣播造成無效 refetch。
   useRealtimeSync(activeBandId);
+  const localSessionQuery = trpc.auth.localSession.useQuery(undefined, {
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+  });
   const [loginBandId, setLoginBandId] = useState<number>(() => {
     const saved = sessionStorage.getItem("bandActiveBandId");
     const parsed = saved ? Number(saved) : 1;
@@ -561,6 +565,16 @@ export default function Home() {
   const loginBandName = bandSlug
     ? (loginBandsQuery.data?.find(band => band.slug === bandSlug)?.name ?? "載入 Band…")
     : (loginBandsQuery.data?.find(band => band.id === loginBandId)?.name ?? "目前 Band");
+  const localSessionBandId = localSessionQuery.data?.bandId;
+  const bandScopedQueriesReady = !currentUser ||
+    currentUser.role === "admin" ||
+    (localSessionQuery.isSuccess && localSessionBandId === activeBandId);
+  useEffect(() => {
+    if (!currentUser || !localSessionBandId || localSessionBandId === activeBandId) return;
+    setActiveBandId(localSessionBandId);
+    setLoginBandId(localSessionBandId);
+    sessionStorage.setItem("bandActiveBandId", String(localSessionBandId));
+  }, [currentUser, localSessionBandId, activeBandId]);
   const [showBandManagement, setShowBandManagement] = useState(false);
   const [showNotificationCenter, setShowNotificationCenter] = useState(false);
   const [selectedManagementBandId, setSelectedManagementBandId] = useState<number | null>(null);
@@ -595,7 +609,7 @@ export default function Home() {
     staleTime: 0,
   });
   const unreadNotificationsQuery = trpc.band.getUnreadNotifications.useQuery({ bandId: activeBandId }, {
-    enabled: Boolean(currentUser),
+    enabled: Boolean(currentUser) && bandScopedQueriesReady,
     staleTime: 5_000,
     refetchInterval: 15_000,
     refetchOnWindowFocus: false,
@@ -607,6 +621,7 @@ export default function Home() {
   const systemDataQuery = trpc.band.getSystemData.useQuery(
     currentUser ? { bandId: activeBandId } : undefined,
     {
+    enabled: Boolean(currentUser) && bandScopedQueriesReady,
     refetchInterval: 10000,
     staleTime: 0,
     refetchOnWindowFocus: true,
@@ -614,21 +629,21 @@ export default function Home() {
     },
   );
   const membersQuery = trpc.band.getMembers.useQuery({ bandId: activeBandId }, {
-    enabled: Boolean(currentUser),
+    enabled: Boolean(currentUser) && bandScopedQueriesReady,
     refetchInterval: 10000,
     staleTime: 0,
     refetchOnWindowFocus: true,
     refetchOnMount: true,
   });
   const eventsQuery = trpc.band.getEvents.useQuery({ bandId: activeBandId }, {
-    enabled: Boolean(currentUser),
+    enabled: Boolean(currentUser) && bandScopedQueriesReady,
     refetchInterval: 10000,
     staleTime: 0,
     refetchOnWindowFocus: true,
     refetchOnMount: true,
   });
   const holidaysQuery = trpc.band.getHolidays.useQuery({ bandId: activeBandId }, {
-    enabled: Boolean(currentUser),
+    enabled: Boolean(currentUser) && bandScopedQueriesReady,
     refetchInterval: 60000,
     staleTime: 0,
     refetchOnWindowFocus: true,

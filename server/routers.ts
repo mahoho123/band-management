@@ -10,6 +10,12 @@ export const appRouter = router({
   system: systemRouter,
   auth: router({
     me: publicProcedure.query(opts => opts.ctx.user),
+    localSession: publicProcedure.query(({ ctx }) => {
+      const session = ctx.localMember ?? ctx.localAdmin;
+      return session
+        ? { bandId: session.bandId, memberId: session.memberId, name: session.name, role: session.role }
+        : null;
+    }),
     logout: publicProcedure.mutation(({ ctx }) => {
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
