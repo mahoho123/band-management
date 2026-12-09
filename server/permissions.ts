@@ -30,6 +30,19 @@ export const PERMISSION_KEYS = [
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];
 export type PermissionRole = "vice_admin" | "member";
 
+/**
+ * All permission rows use these canonical keys. Local login sessions use
+ * `vice-admin`, workspace memberships use `admin`, and older integrations may
+ * send Chinese or `vice_captain`; normalize them before comparing or saving.
+ */
+export function normalizePermissionRole(value: unknown): "owner" | PermissionRole | null {
+  const normalized = String(value ?? "").trim().toLowerCase().replace(/[-\s]+/g, "_");
+  if (["owner", "chairman", "admin", "主管"].includes(normalized)) return "owner";
+  if (["vice_admin", "vice_captain", "vice_chairman", "vicepresident", "副主席", "副會長"].includes(normalized)) return "vice_admin";
+  if (["member", "user", "成員", "會員"].includes(normalized)) return "member";
+  return null;
+}
+
 export const PERMISSION_DEFINITIONS: ReadonlyArray<{
   key: PermissionKey;
   label: string;
@@ -101,7 +114,12 @@ export async function listBandRolePermissions(bandId: number): Promise<Permissio
   const saved = db
     ? await db.select().from(bandRolePermissions).where(eq(bandRolePermissions.bandId, bandId))
     : [];
-  const savedMap = new Map(saved.map(row => [`${row.role}:${row.permissionKey}`, row.enabled === 1]));
+  const savedMap = new Map(
+    saved.flatMap(row => {
+      const role = normalizePermissionRole(row.role);
+      return role && role !== "owner" ? [[`${role}:${row.permissionKey}`, row.enabled === 1] as const] : [];
+    }),
+  );
 
   return PERMISSION_DEFINITIONS.map(definition => ({
     ...definition,
@@ -118,9 +136,13 @@ export async function setBandRolePermission(
 ) {
   const db = await getDb();
   if (!db) throw new Error("資料庫未連線，無法儲存權限設定");
+  const canonicalRole = normalizePermissionRole(role);
+  if (canonicalRole !== "vice_admin" && canonicalRole !== "member") {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "角色代號無效" });
+  }
   await db.insert(bandRolePermissions).values({
     bandId,
-    role,
+    role: canonicalRole,
     permissionKey,
     enabled: enabled ? 1 : 0,
   }).onDuplicateKeyUpdate({
@@ -159,8 +181,10 @@ async function resolvePermissionRole(
   if (ctx.user) {
     const membership = await getBandMembership(Number(ctx.user.id), bandId);
     if (!membership) throw new TRPCError({ code: "FORBIDDEN", message: "你沒有權限查看此 Band" });
-    if (membership.role === "owner") return "owner";
-    return membership.role === "admin" ? "vice_admin" : "member";
+    const normalizedRole = normalizePermissionRole(membership.role);
+    if (normalizedRole === "owner") return "owner";
+    if (normalizedRole === "vice_admin" || normalizedRole === "member") return normalizedRole;
+    throw new TRPCError({ code: "FORBIDDEN", message: "會員角色無效" });
   }
   throw new TRPCError({ code: "UNAUTHORIZED", message: "請先登入" });
 }

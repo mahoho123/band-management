@@ -1335,9 +1335,21 @@ export default function Home() {
   );
 
   const hasPermission = useCallback((permissionKey: string) => {
-    // 保留現有畫面在 permission query 尚未完成時的行為；真正安全性由後端 guard 負責。
-    return currentUser?.role === "admin" || myPermissionsQuery.data?.[permissionKey as keyof typeof myPermissionsQuery.data] !== false;
+    // Permission data is authoritative for non-admin users. Never render a
+    // controlled feature while the query is missing or still loading.
+    if (currentUser?.role === "admin") return true;
+    return myPermissionsQuery.data?.[permissionKey as keyof typeof myPermissionsQuery.data] === true;
   }, [currentUser?.role, myPermissionsQuery.data]);
+
+  const effectivePermissionCount = currentUser?.role === "admin"
+    ? Object.keys(myPermissionsQuery.data ?? {}).length
+    : Object.values(myPermissionsQuery.data ?? {}).filter(Boolean).length;
+
+  const roleLabel = currentUser?.role === "admin"
+    ? "主管"
+    : currentUser?.role === "vice-admin"
+      ? "副主席"
+      : "成員";
 
   useEffect(() => {
     if (!currentUser) return;
@@ -2240,7 +2252,7 @@ export default function Home() {
     eventId: number,
     status: AttendanceStatus
   ) => {
-    if (currentUser?.role !== "member") return;
+    if (currentUser?.role !== "member" || !hasPermission("attendance.edit")) return;
     const currentStatus = eventsQuery.data?.find(event => event.id === eventId)
       ?.attendance[String(currentUser.id)];
     submitAttendanceChange(
@@ -2256,9 +2268,7 @@ export default function Home() {
     memberId: number,
     status: AttendanceStatus
   ) => {
-    if (currentUser?.role === "vice-admin") {
-      return showToast("副主席不能修改出席狀態", "error");
-    }
+    if (!hasPermission("attendance.edit")) return;
     const currentStatus = eventsQuery.data?.find(event => event.id === eventId)
       ?.attendance[String(memberId)];
     submitAttendanceChange(
@@ -2269,7 +2279,7 @@ export default function Home() {
   };
 
   const handleSetAttendance = (status: AttendanceStatus) => {
-    if (!selectedEventId || currentUser?.role !== "member") return;
+    if (!selectedEventId || currentUser?.role !== "member" || !hasPermission("attendance.edit")) return;
     const currentStatus = eventsQuery.data?.find(event => event.id === selectedEventId)
       ?.attendance[String(currentUser.id)];
     submitAttendanceChange(
@@ -2672,8 +2682,8 @@ export default function Home() {
                 : "bg-white border-gray-200 hover:border-amber-300"
           }`}
           onClick={() => {
-            if (currentUser?.role === "admin" || currentUser?.role === "vice-admin") openAddEventModal(dateStr);
-            else if (dayEvents.length > 0) {
+            if (hasPermission("events.create")) openAddEventModal(dateStr);
+            else if (hasPermission("events.view") && dayEvents.length > 0) {
               // 顯示當日所有活動的清單
               setCurrentView("list");
               setSelectedDates(new Set([dateStr]));
@@ -3431,7 +3441,7 @@ export default function Home() {
             </div>
 
             {eventModalMode === "view" &&
-              (currentUser?.role === "admin" || currentUser?.role === "vice-admin") &&
+              hasPermission("notifications.send") &&
               selectedEvent && (
                 <div className="mb-4 -mx-4 sm:-mx-6 px-4 sm:px-6 py-3 bg-green-50 border-b border-green-200">
                   <p className="text-sm sm:text-base text-green-700 font-medium mb-2 flex items-center gap-1">
@@ -3939,7 +3949,7 @@ export default function Home() {
 
                   {/* Attendance Section */}
                   <div className="mt-5 pt-5 border-t border-gray-200">
-                    {currentUser?.role === "admin" && (
+                    {hasPermission("attendance.view") && (
                       <div className="flex justify-between items-center mb-4">
                         <h4 className="font-bold text-gray-800">出席狀態</h4>
                         <span className="text-sm text-gray-500">
@@ -3971,7 +3981,7 @@ export default function Home() {
                         </span>
                       </div>
                     )}
-                    {currentUser?.role === "member" && (
+                    {hasPermission("attendance.view") && currentUser?.role === "member" && (
                       <div className="mb-4">
                         <h4 className="font-bold text-gray-800 mb-2">
                           您的出席狀態
@@ -3979,7 +3989,7 @@ export default function Home() {
                       </div>
                     )}
 
-                    {currentUser?.role === "member" && !selectedEventEnded && (
+                    {hasPermission("attendance.edit") && currentUser?.role === "member" && !selectedEventEnded && (
                       <div className="mb-5">
                         <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 mb-3">
                           <p className="text-amber-800 font-medium text-sm mb-0.5">
@@ -4165,8 +4175,8 @@ export default function Home() {
                       </div>
                     )}
 
-                    {/* Show all members with attendance buttons - Admin only */}
-                    {currentUser?.role === "admin" && (
+                    {/* Show all members with attendance buttons - permission controlled */}
+                    {hasPermission("attendance.view") && (
                       <div className="space-y-2">
                         {(membersQuery.data || []).length === 0 ? (
                           <p className="text-center text-gray-500 py-4 text-sm">
@@ -4292,7 +4302,7 @@ export default function Home() {
                     )}
 
                     {/* WhatsApp Notification Button */}
-                    {(currentUser?.role === "admin" || currentUser?.role === "vice-admin") && (
+                    {hasPermission("notifications.send") && (
                       <div className="mt-4 pt-4 border-t border-gray-200">
                         <p className="text-xs text-gray-500 font-medium mb-2 flex items-center gap-1">
                           <i className="fab fa-whatsapp text-green-500" />
@@ -4439,7 +4449,7 @@ export default function Home() {
       )}
 
       {/* Band Workspace Management Modal */}
-      {showBandManagement && currentUser?.role === "admin" && (
+      {showBandManagement && hasPermission("workspace.manage") && (
         <div
           className="fixed inset-0 bg-black/50 flex items-center justify-center z-[900] p-2 sm:p-4 backdrop-blur-sm overflow-y-auto"
           onMouseDown={event => {
@@ -4794,13 +4804,13 @@ export default function Home() {
                   Band 隊管理系統
                 </h1>
                 <p className="text-xs text-gray-500">
-                  {currentUser?.role === "admin" ? "主管" : "成員"}
+                  {roleLabel}
                 </p>
               </div>
             </div>
             {currentUser ? (
               <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto justify-between sm:justify-end">
-                {currentUser.role === "admin" && (workspacesQuery.data?.length ?? 0) > 1 && (
+                {hasPermission("workspace.switch") && (workspacesQuery.data?.length ?? 0) > 1 && (
                   <BandWorkspaceSwitcher
                     workspaces={workspacesQuery.data ?? []}
                     activeBandId={activeBandId}
@@ -4816,7 +4826,7 @@ export default function Home() {
                     {currentUser.name}
                   </p>
                   <p className="text-xs text-gray-500">
-                    {currentUser.role === "admin" ? "主管" : "成員"}
+                    {roleLabel}
                   </p>
                 </div>
                 <button
@@ -4916,7 +4926,7 @@ export default function Home() {
                 <span>成員管理</span>
               </button>
             )}
-            {currentUser?.role === "admin" && (
+            {hasPermission("workspace.manage") && (
               <button
                 onClick={handleOpenBandManagement}
                 className="nav-tab text-xs sm:text-sm px-2 sm:px-3 py-1.5 sm:py-2"
@@ -4936,7 +4946,7 @@ export default function Home() {
                 <span>角色權限</span>
               </button>
             )}
-            <a
+            {hasPermission("equipment.view") && <a
               href={EQUIPMENT_LOAN_EMBED_URL}
               target="_blank"
               rel="noopener noreferrer"
@@ -4946,8 +4956,8 @@ export default function Home() {
             >
               <i className="fas fa-toolbox" />
               <span>器材借用</span>
-            </a>
-            {currentUser?.role === "admin" && (
+            </a>}
+            {hasPermission("push.manage") && (
               <button
                 onClick={() => setShowPushNotificationSettings(true)}
                 className="nav-tab text-xs sm:text-sm px-2 sm:px-3 py-1.5 sm:py-2"
@@ -4957,7 +4967,7 @@ export default function Home() {
                 <span>通知設定</span>
               </button>
             )}
-            {currentUser?.role === "admin" && (
+            {hasPermission("help.view") && (
               <button
                 onClick={() => setShowWhatsAppGuide(true)}
                 className="nav-tab text-xs sm:text-sm px-2 sm:px-3 py-1.5 sm:py-2"
@@ -4972,7 +4982,7 @@ export default function Home() {
 
 
         {/* Calendar View */}
-        {currentView === "calendar" && (
+        {currentView === "calendar" && hasPermission("calendar.view") && (
           <div className="glass-panel rounded-lg sm:rounded-xl md:rounded-2xl p-2 sm:p-3 md:p-5 shadow-lg">
             <h2 className="text-lg sm:text-xl md:text-2xl font-bold text-gray-800 mb-3 sm:mb-4">
               樂隊月曆視圖
@@ -5013,16 +5023,16 @@ export default function Home() {
                   今天
                 </button>
               </div>
-              {(currentUser?.role === "admin" || currentUser?.role === "vice-admin") && (
+              {(hasPermission("notifications.send") || hasPermission("events.create")) && (
                 <div className="flex items-center gap-1 sm:gap-2 w-full sm:w-auto">
-                  <button
+                  {hasPermission("notifications.send") && <button
                     onClick={handleOpenMonthlyNotification}
                     title="發送本月活動 WhatsApp 通知"
                     className="text-green-600 hover:text-green-700 bg-green-50 hover:bg-green-100 text-xs px-2 py-2 rounded-lg transition-all font-medium flex items-center gap-1 whitespace-nowrap border border-green-200"
                   >
                     <i className="fab fa-whatsapp text-sm" />
                     <span>本月通知</span>
-                  </button>
+                  </button>}
                   {hasPermission("events.create") && <button
                     onClick={() => openAddEventModal()}
                     className="band-gradient text-white text-xs sm:text-sm px-2 sm:px-4 py-2 rounded-lg sm:rounded-xl hover:shadow-md transition-all font-medium flex items-center gap-1 sm:gap-2 whitespace-nowrap flex-1 sm:flex-none justify-center sm:justify-start"
@@ -5062,13 +5072,13 @@ export default function Home() {
         )}
 
         {/* List View */}
-        {currentView === "list" && (
+        {currentView === "list" && hasPermission("events.view") && (
           <div className="glass-panel rounded-lg sm:rounded-xl md:rounded-2xl p-3 sm:p-4 md:p-5 shadow-lg">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 sm:gap-3 mb-3 sm:mb-5">
               <h2 className="text-lg sm:text-xl md:text-2xl font-bold text-gray-800">
                 樂隊活動清單
               </h2>
-              {(currentUser?.role === "admin" || currentUser?.role === "vice-admin") && hasPermission("events.create") && (
+              {hasPermission("events.create") && (
                 <button
                   onClick={() => openAddEventModal()}
                   className="band-gradient text-white text-xs sm:text-sm px-2 sm:px-4 py-2 rounded-lg sm:rounded-xl hover:shadow-md transition-all font-medium flex items-center gap-1 sm:gap-2 whitespace-nowrap w-full sm:w-auto justify-center sm:justify-start"
@@ -5140,7 +5150,7 @@ export default function Home() {
             </div>
 
             {/* Batch Operations Toolbar */}
-            {selectedEventIds.size > 0 && (currentUser?.role === "admin" || currentUser?.role === "vice-admin") && (
+            {selectedEventIds.size > 0 && hasPermission("events.delete") && (
               <div className="bg-amber-50 border-2 border-amber-200 rounded-lg p-3 mb-4 flex items-center justify-between gap-3">
                 <span className="text-sm font-medium text-amber-700">
                   已選 {selectedEventIds.size} / {displayEvents.length} 個活動
@@ -5191,7 +5201,7 @@ export default function Home() {
                       : `暫無活動`}
                   </p>
                   {currentListTab === "incomplete" &&
-                    (currentUser?.role === "admin" || currentUser?.role === "vice-admin") &&
+                    hasPermission("events.create") &&
                     !searchQuery.trim() && (
                       <button
                         onClick={() => openAddEventModal()}
@@ -5227,7 +5237,7 @@ export default function Home() {
                     setSelectedEventIds(newSelected);
                   };
                   const handleCardClick = () => {
-                    if (currentUser?.role === "admin" || currentUser?.role === "vice-admin") {
+                    if (hasPermission("events.delete")) {
                       // 主管和副主席點擊卡片只切換勾選狀態，完全不彈出詳情模態框
                       const newSelected = new Set(selectedEventIds);
                       if (newSelected.has(event.id)) {
@@ -5249,7 +5259,7 @@ export default function Home() {
                       className={`event-card bg-white rounded-xl p-4 shadow-sm cursor-pointer ${typeConf.border} ${isOngoing ? "ongoing-card" : ""} ${isEnded ? "completed-card" : ""} ${isSelected ? "ring-2 ring-amber-500 bg-amber-50" : ""}`}
                     >
                       <div className="flex justify-between items-start gap-4">
-                        {(currentUser?.role === "admin" || currentUser?.role === "vice-admin") && (
+                        {hasPermission("events.delete") && (
                           <div className="flex-shrink-0 pt-1">
                             <input
                               type="checkbox"
@@ -5375,7 +5385,7 @@ export default function Home() {
                               })()}
                             </div>
                           </div>
-                          {currentUser?.role === "admin" && (
+                          {hasPermission("attendance.view") && (
                             <div className="mt-2 pt-2 border-t border-gray-200 w-full">
                               <div className="text-xs text-gray-600 mb-1">
                                 出席狀態：
@@ -5461,14 +5471,14 @@ export default function Home() {
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4 mb-5">
               <h2 className="text-xl font-bold text-gray-800">樂隊成員管理</h2>
               <div className="flex gap-2 flex-wrap">
-                {currentUser?.role === "admin" && <button
+                {hasPermission("members.edit") && <button
                   onClick={handleResetAdminPassword}
                   className="bg-gray-100 text-gray-700 text-sm px-4 py-2 rounded-xl hover:bg-gray-200 transition-all flex items-center gap-2"
                 >
                   <i className="fas fa-key" />
                   重設主管密碼
                 </button>}
-                {currentUser?.role === "admin" && <button
+                {hasPermission("members.edit") && <button
                   onClick={handleResetViceAdminPassword}
                   className="bg-blue-50 text-blue-700 text-sm px-4 py-2 rounded-xl hover:bg-blue-100 transition-all flex items-center gap-2"
                 >
@@ -5681,7 +5691,7 @@ export default function Home() {
                   </button>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
-                  {currentUser.role === "admin" && (
+                  {hasPermission("workspace.manage") && (
                     <button
                       type="button"
                       onClick={() => { setShowMobileMore(false); handleOpenBandManagement(); }}
@@ -5701,7 +5711,7 @@ export default function Home() {
                       角色權限設定
                     </button>
                   )}
-                  {currentUser.role === "admin" && (
+                  {hasPermission("push.manage") && (
                     <button
                       type="button"
                       onClick={() => { setShowMobileMore(false); setShowPushNotificationSettings(true); }}
@@ -5711,7 +5721,7 @@ export default function Home() {
                       通知設定
                     </button>
                   )}
-                  <a
+                  {hasPermission("equipment.view") && <a
                     href={EQUIPMENT_LOAN_EMBED_URL}
                     target="_blank"
                     rel="noopener noreferrer"
@@ -5720,15 +5730,18 @@ export default function Home() {
                   >
                     <i className="fas fa-toolbox w-5 text-center text-amber-700" aria-hidden="true" />
                     器材借用
-                  </a>
-                  <button
+                  </a>}
+                  {hasPermission("help.view") && <button
                     type="button"
                     onClick={() => { setShowMobileMore(false); setShowWhatsAppGuide(true); }}
                     className="flex min-h-12 items-center gap-2 rounded-xl border border-amber-200 bg-white px-3 py-2 text-left text-sm font-medium text-gray-700 hover:bg-amber-100"
                   >
                     <i className="fas fa-question-circle w-5 text-center text-amber-700" aria-hidden="true" />
                     幫助
-                  </button>
+                  </button>}
+                  <p className="col-span-2 break-words px-1 pt-1 text-[11px] leading-4 text-gray-500">
+                    Debug: 角色={roleLabel} | 已啟用功能數={effectivePermissionCount}
+                  </p>
                 </div>
               </div>
             </div>
