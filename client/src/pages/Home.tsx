@@ -1733,7 +1733,7 @@ export default function Home() {
     );
   };
 
-  const syncMemberBandAfterLogin = (bandId: number) => {
+  const syncMemberBandAfterLogin = async (bandId: number) => {
     setActiveBandId(bandId);
     setLoginBandId(bandId);
     sessionStorage.setItem("bandActiveBandId", String(bandId));
@@ -1753,7 +1753,20 @@ export default function Home() {
     // role/Band cached by React Query.
     void utils.auth.localSession.invalidate();
     void utils.workspaces.myPermissions.invalidate({ bandId });
-    void localSessionQuery.refetch();
+    // Set-Cookie is applied by the browser before the mutation promise resolves
+    // in normal conditions, but embedded previews and mobile browsers can expose
+    // a very short propagation window. Confirm the authoritative session before
+    // allowing the UI to leave the login modal, rather than showing the calendar
+    // and then falling back to a blank login screen on the next query.
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const sessionResult = await localSessionQuery.refetch();
+      const session = sessionResult.data;
+      if (session?.bandId === bandId) return session;
+      if (attempt < 3) {
+        await new Promise(resolve => window.setTimeout(resolve, 150));
+      }
+    }
+    return null;
   };
 
   const handleMemberLoginSubmit = () => {
@@ -1772,15 +1785,21 @@ export default function Home() {
     verifyMemberPasswordMutation.mutate(
       { name: memberName, password },
       {
-        onSuccess: result => {
+        onSuccess: async result => {
           if (!result.success || !result.bandId || !("memberId" in result) || typeof result.memberId !== "number") {
             const message = result.message || "姓名或密碼不正確";
             setLoginError(message);
             showToast(message, "error");
             return;
           }
+          const session = await syncMemberBandAfterLogin(result.bandId);
+          if (!session || session.memberId !== result.memberId || session.bandId !== result.bandId) {
+            const message = "登入已驗證，但工作階段尚未同步完成，請再試一次";
+            setLoginError(message);
+            showToast(message, "error");
+            return;
+          }
           setLoginError(null);
-          syncMemberBandAfterLogin(result.bandId);
           localStorage.setItem("bandLastLoginBandId", String(result.bandId));
           const newUser = {
             id: result.memberId,
@@ -1807,10 +1826,16 @@ export default function Home() {
     verifyViceAdminPasswordMutation.mutate(
       { password: viceAdminLoginPassword, bandId: loginBandId },
       {
-        onSuccess: result => {
+        onSuccess: async result => {
           if (result.success) {
             const authenticatedBandId = "bandId" in result ? result.bandId : loginBandId;
-            syncMemberBandAfterLogin(authenticatedBandId);
+            const session = await syncMemberBandAfterLogin(authenticatedBandId);
+            if (!session || session.bandId !== authenticatedBandId || session.role !== "vice-admin") {
+              const message = "登入已驗證，但工作階段尚未同步完成，請再試一次";
+              setLoginError(message);
+              showToast(message, "error");
+              return;
+            }
             localStorage.setItem("bandLastLoginBandId", String(authenticatedBandId));
             const user = {
               id: "vice-admin" as const,
