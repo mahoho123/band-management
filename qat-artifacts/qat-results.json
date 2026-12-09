@@ -1,0 +1,257 @@
+{
+  "generatedAt": "2026-12-09T06:37:23.107Z",
+  "baseUrl": "https://3000-imegn53v2o93n572zwnor-bf16b134.sg1.manus.computer",
+  "viewports": [
+    {
+      "name": "desktop",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "name": "mobile",
+      "width": 375,
+      "height": 812
+    }
+  ],
+  "summary": {
+    "total": 32,
+    "executed": 4,
+    "passed": 4,
+    "skipped": 28,
+    "passRate": 100
+  },
+  "results": [
+    {
+      "viewport": "desktop",
+      "target": "/",
+      "type": "route",
+      "status": "PASS",
+      "uiMs": 330,
+      "note": "首頁可渲染"
+    },
+    {
+      "viewport": "desktop",
+      "target": "月曆",
+      "type": "click",
+      "status": "SKIP",
+      "note": "目前狀態未顯示"
+    },
+    {
+      "viewport": "desktop",
+      "target": "活動清單",
+      "type": "click",
+      "status": "SKIP",
+      "note": "目前狀態未顯示"
+    },
+    {
+      "viewport": "desktop",
+      "target": "成員管理",
+      "type": "click",
+      "status": "SKIP",
+      "note": "目前狀態未顯示"
+    },
+    {
+      "viewport": "desktop",
+      "target": "Band 管理",
+      "type": "click",
+      "status": "SKIP",
+      "note": "目前狀態未顯示"
+    },
+    {
+      "viewport": "desktop",
+      "target": "通知設定",
+      "type": "click",
+      "status": "SKIP",
+      "note": "目前狀態未顯示"
+    },
+    {
+      "viewport": "desktop",
+      "target": "幫助",
+      "type": "click",
+      "status": "SKIP",
+      "note": "目前狀態未顯示"
+    },
+    {
+      "viewport": "desktop",
+      "target": "2026年",
+      "type": "click",
+      "status": "SKIP",
+      "note": "目前狀態未顯示"
+    },
+    {
+      "viewport": "desktop",
+      "target": "十二月",
+      "type": "click",
+      "status": "SKIP",
+      "note": "目前狀態未顯示"
+    },
+    {
+      "viewport": "desktop",
+      "target": "今天",
+      "type": "click",
+      "status": "SKIP",
+      "note": "目前狀態未顯示"
+    },
+    {
+      "viewport": "desktop",
+      "target": "新增活動",
+      "type": "click",
+      "status": "SKIP",
+      "note": "目前狀態未顯示"
+    },
+    {
+      "viewport": "desktop",
+      "target": "月曆",
+      "type": "rapid-click",
+      "status": "SKIP",
+      "note": "找不到可見元素"
+    },
+    {
+      "viewport": "desktop",
+      "target": "活動清單",
+      "type": "rapid-click",
+      "status": "SKIP",
+      "note": "找不到可見元素"
+    },
+    {
+      "viewport": "desktop",
+      "target": "成員管理",
+      "type": "rapid-click",
+      "status": "SKIP",
+      "note": "找不到可見元素"
+    },
+    {
+      "viewport": "desktop",
+      "target": "Band 管理",
+      "type": "rapid-click",
+      "status": "SKIP",
+      "note": "找不到可見元素"
+    },
+    {
+      "viewport": "desktop",
+      "target": "/help",
+      "type": "route",
+      "status": "PASS",
+      "uiMs": 0,
+      "note": "標題、角色導覽及 FAQ 可見"
+    },
+    {
+      "viewport": "mobile",
+      "target": "/",
+      "type": "route",
+      "status": "PASS",
+      "uiMs": 134,
+      "note": "首頁可渲染"
+    },
+    {
+      "viewport": "mobile",
+      "target": "月曆",
+      "type": "click",
+      "status": "SKIP",
+      "note": "目前狀態未顯示"
+    },
+    {
+      "viewport": "mobile",
+      "target": "活動清單",
+      "type": "click",
+      "status": "SKIP",
+      "note": "目前狀態未顯示"
+    },
+    {
+      "viewport": "mobile",
+      "target": "成員管理",
+      "type": "click",
+      "status": "SKIP",
+      "note": "目前狀態未顯示"
+    },
+    {
+      "viewport": "mobile",
+      "target": "Band 管理",
+      "type": "click",
+      "status": "SKIP",
+      "note": "目前狀態未顯示"
+    },
+    {
+      "viewport": "mobile",
+      "target": "通知設定",
+      "type": "click",
+      "status": "SKIP",
+      "note": "目前狀態未顯示"
+    },
+    {
+      "viewport": "mobile",
+      "target": "幫助",
+      "type": "click",
+      "status": "SKIP",
+      "note": "目前狀態未顯示"
+    },
+    {
+      "viewport": "mobile",
+      "target": "2026年",
+      "type": "click",
+      "status": "SKIP",
+      "note": "目前狀態未顯示"
+    },
+    {
+      "viewport": "mobile",
+      "target": "十二月",
+      "type": "click",
+      "status": "SKIP",
+      "note": "目前狀態未顯示"
+    },
+    {
+      "viewport": "mobile",
+      "target": "今天",
+      "type": "click",
+      "status": "SKIP",
+      "note": "目前狀態未顯示"
+    },
+    {
+      "viewport": "mobile",
+      "target": "新增活動",
+      "type": "click",
+      "status": "SKIP",
+      "note": "目前狀態未顯示"
+    },
+    {
+      "viewport": "mobile",
+      "target": "月曆",
+      "type": "rapid-click",
+      "status": "SKIP",
+      "note": "找不到可見元素"
+    },
+    {
+      "viewport": "mobile",
+      "target": "活動清單",
+      "type": "rapid-click",
+      "status": "SKIP",
+      "note": "找不到可見元素"
+    },
+    {
+      "viewport": "mobile",
+      "target": "成員管理",
+      "type": "rapid-click",
+      "status": "SKIP",
+      "note": "找不到可見元素"
+    },
+    {
+      "viewport": "mobile",
+      "target": "Band 管理",
+      "type": "rapid-click",
+      "status": "SKIP",
+      "note": "找不到可見元素"
+    },
+    {
+      "viewport": "mobile",
+      "target": "/help",
+      "type": "route",
+      "status": "PASS",
+      "uiMs": 0,
+      "note": "標題、角色導覽及 FAQ 可見"
+    }
+  ],
+  "consoleErrors": [],
+  "pageErrors": [],
+  "networkErrors": [],
+  "safety": "未提交新增、修改、刪除、通知或發布操作；所有輸入均使用 QAT_AUTO_ 前綴並只停留在前端驗證。"
+}

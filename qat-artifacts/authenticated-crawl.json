@@ -1,0 +1,23 @@
+{
+  "environment": "Manus Sandbox authenticated browser",
+  "viewport": {"width": 1280, "height": 1100},
+  "consoleErrors": 0,
+  "network4xx5xx": 0,
+  "actions": [
+    {"target":"月曆","type":"click","uiMs":102,"status":"PASS"},
+    {"target":"活動清單","type":"click","uiMs":108,"status":"PASS"},
+    {"target":"成員管理","type":"click","uiMs":144,"status":"PASS"},
+    {"target":"Band 管理","type":"click","uiMs":145,"status":"PASS"},
+    {"target":"通知設定","type":"click","uiMs":153,"status":"PASS"},
+    {"target":"幫助","type":"click","uiMs":147,"status":"PASS"},
+    {"target":"2026年","type":"click","uiMs":101,"status":"PASS"},
+    {"target":"十二月","type":"click","uiMs":101,"status":"PASS"},
+    {"target":"今天","type":"click","status":"PASS","note":"實際瀏覽器點擊後畫面保持正常"},
+    {"target":"新增活動 Modal","type":"open-close","status":"PASS","note":"開啟、填入 QAT_AUTO_123 及特殊字元、取消；沒有提交"},
+    {"target":"活動名稱／備註輸入","type":"input","uiMs":"即時","status":"PASS","note":"QAT_AUTO_123 測試!@#"},
+    {"target":"月曆","type":"rapid-click-5x","uiMs":101,"status":"PASS"},
+    {"target":"活動清單","type":"rapid-click-5x","uiMs":101,"status":"PASS"},
+    {"target":"成員管理","type":"rapid-click-5x","uiMs":184,"status":"PASS"},
+    {"target":"Band 管理","type":"rapid-click-5x","uiMs":158,"status":"PASS"}
+  ]
+}
