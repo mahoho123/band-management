@@ -546,15 +546,15 @@ export default function Home() {
     return Number.isInteger(parsed) && parsed > 0 ? parsed : 1;
   });
   const loginBandsQuery = trpc.workspaces.loginList.useQuery(undefined, {
-    staleTime: 30_000,
-    refetchOnWindowFocus: false,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
   });
   const loginMembersQuery = trpc.band.getLoginMembers.useQuery(
     { bandId: loginBandId },
     {
       enabled: !bandSlug || Boolean(loginBandsQuery.data?.some(band => band.slug === bandSlug)),
-      staleTime: 30_000,
-      refetchOnWindowFocus: false,
+      staleTime: 0,
+      refetchOnWindowFocus: true,
     }
   );
   const loginBandName = bandSlug
@@ -565,17 +565,17 @@ export default function Home() {
   const [selectedManagementBandId, setSelectedManagementBandId] = useState<number | null>(null);
   const workspacesQuery = trpc.workspaces.list.useQuery(undefined, {
     enabled: Boolean(currentUser),
-    staleTime: 30_000,
-    refetchOnWindowFocus: false,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
   });
   const bandManagementQuery = trpc.workspaces.manageList.useQuery(undefined, {
     enabled: false,
-    staleTime: 10_000,
+    staleTime: 0,
   });
   const managementMembershipBandId = selectedManagementBandId ?? activeBandId;
   const memberDirectoryQuery = trpc.workspaces.memberDirectory.useQuery(undefined, {
     enabled: selectedManagementBandId !== null,
-    staleTime: 10_000,
+    staleTime: 0,
   });
   const unreadNotificationsQuery = trpc.band.getUnreadNotifications.useQuery(undefined, {
     enabled: Boolean(currentUser),
@@ -588,30 +588,30 @@ export default function Home() {
   // ref  // refetchInterval 降至 30 秒，依賴 Socket.IO 即時推送來更新資料
   // staleTime 30s 避免重新窗口焦點時不必要的重新載入
   const systemDataQuery = trpc.band.getSystemData.useQuery(undefined, {
-    refetchInterval: 30000,
-    staleTime: 30000,
-    refetchOnWindowFocus: false,
+    refetchInterval: 10000,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
     refetchOnMount: true,
   });
   const membersQuery = trpc.band.getMembers.useQuery(undefined, {
     enabled: Boolean(currentUser),
-    refetchInterval: 30000,
-    staleTime: 30000,
-    refetchOnWindowFocus: false,
+    refetchInterval: 10000,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
     refetchOnMount: true,
   });
   const eventsQuery = trpc.band.getEvents.useQuery(undefined, {
     enabled: Boolean(currentUser),
-    refetchInterval: 30000,
-    staleTime: 30000,
-    refetchOnWindowFocus: false,
+    refetchInterval: 10000,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
     refetchOnMount: true,
   });
   const holidaysQuery = trpc.band.getHolidays.useQuery(undefined, {
     enabled: Boolean(currentUser),
-    refetchInterval: 300000,
-    staleTime: 300000,
-    refetchOnWindowFocus: false,
+    refetchInterval: 60000,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
     refetchOnMount: true,
   });
 

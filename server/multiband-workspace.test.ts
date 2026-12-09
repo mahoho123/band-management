@@ -99,6 +99,8 @@ describe("local-only multi-band workspace foundation", () => {
 
   it("refreshes open login pages immediately after a member is moved", () => {
     expect(router).toContain('emit("member:transferred"');
+    expect(router).toContain("CACHE_KEYS.BAND_MEMBERS(result.sourceBandId)");
+    expect(router).toContain("CACHE_KEYS.BAND_MEMBERS(result.targetBandId)");
     expect(realtimeSync).toContain("member:transferred");
     expect(realtimeSync).toContain("getLoginMembers");
   });

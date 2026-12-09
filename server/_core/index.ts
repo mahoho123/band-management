@@ -75,7 +75,13 @@ async function startServer() {
   app.use((req, res, next) => {
     // 在開發模式下，Vite 依賴和資源不應被快取，否則瀏覽器會載入舊版本導致 React 多實例問題
     // 在生產模式下，靜態資源有內容 hash，可以長期快取
-    if (process.env.NODE_ENV === 'development') {
+    const isLiveDocument = req.method === 'GET' && (
+      req.path === '/' ||
+      req.path.endsWith('.html') ||
+      req.path === '/service-worker.js' ||
+      req.path === '/manifest.webmanifest'
+    );
+    if (process.env.NODE_ENV === 'development' || isLiveDocument) {
       res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
       res.setHeader('Pragma', 'no-cache');
       res.setHeader('Expires', '0');

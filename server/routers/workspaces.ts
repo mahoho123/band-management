@@ -3,6 +3,7 @@ import { z } from "zod";
 import { protectedProcedure, publicProcedure, router } from "../_core/trpc";
 import { issueLocalAdminSession } from "../_core/localMemberSession";
 import { getIO } from "../_core/socket";
+import { CACHE_KEYS, deleteFromCache, deleteFromSharedCache } from "../cache";
 import {
   addBandMembership,
   createBandWorkspace,
@@ -165,6 +166,14 @@ export const workspaceRouter = router({
         Boolean(ctx.localAdmin),
       );
       if (!result) throw new TRPCError({ code: "FORBIDDEN", message: "你沒有來源或目標 Band 的管理權限" });
+      // 轉隊會同時改變來源及目標 Band 的會員清單；先清除兩邊的
+      // process-local／Redis cache，避免即時 refetch 仍讀到舊資料。
+      await Promise.all([
+        deleteFromCache(CACHE_KEYS.BAND_MEMBERS(result.sourceBandId)),
+        deleteFromCache(CACHE_KEYS.BAND_MEMBERS(result.targetBandId)),
+        deleteFromSharedCache(CACHE_KEYS.BAND_MEMBERS(result.sourceBandId)),
+        deleteFromSharedCache(CACHE_KEYS.BAND_MEMBERS(result.targetBandId)),
+      ]);
       getIO()?.emit("member:transferred", {
         ...result,
         bandId: result.targetBandId,

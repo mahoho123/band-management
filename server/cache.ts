@@ -7,13 +7,14 @@ import { ENV } from './_core/env';
  * 使用 node-cache 實現簡單的內存緩存
  * 
  * 緩存策略：
- * - 讀取操作（getMembers、getEvents）：緩存 5 分鐘
+ * - 讀取操作（getMembers、getEvents）：只作短暫 15 秒 fallback cache
  * - 寫入操作：立即清除相關緩存
  * - 緩存命中率預期：80%+
  */
 
-// 創建緩存實例（5 分鐘 TTL）
-export const cache = new NodeCache({ stdTTL: 300, checkperiod: 60 });
+// 可變資料只作短暫 fallback cache；寫入流程仍會主動清除，避免跨 instance
+// 或 Socket 暫時失效時把舊資料保留數分鐘。
+export const cache = new NodeCache({ stdTTL: 15, checkperiod: 5 });
 const inFlightRequests = new Map<string, Promise<unknown>>();
 type RedisClient = ReturnType<typeof createClient>;
 let redisClientPromise: Promise<RedisClient | null> | null = null;
@@ -83,7 +84,7 @@ export async function getFromSharedCache<T>(key: string): Promise<T | undefined>
   }
 }
 
-export async function setInSharedCache<T>(key: string, value: T, ttlSeconds = 300): Promise<void> {
+export async function setInSharedCache<T>(key: string, value: T, ttlSeconds = 15): Promise<void> {
   const client = await getRedisClient();
   if (!client) return;
   try {
