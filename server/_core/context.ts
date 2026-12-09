@@ -1,7 +1,7 @@
 import type { CreateExpressContextOptions } from "@trpc/server/adapters/express";
 import type { User } from "../../drizzle/schema";
 import { sdk } from "./sdk";
-import { readLocalMemberSession, readLocalAdminSession, type LocalMemberSession } from "./localMemberSession";
+import { readLocalMemberSession, readLocalAdminSession, readLocalViceAdminSession, type LocalMemberSession, type LocalViceAdminSession } from "./localMemberSession";
 
 export type TrpcContext = {
   req: CreateExpressContextOptions["req"];
@@ -9,6 +9,7 @@ export type TrpcContext = {
   user: User | null;
   localMember: LocalMemberSession | null;
   localAdmin: LocalMemberSession | null;
+  localViceAdmin: LocalViceAdminSession | null;
 };
 
 export async function createContext(
@@ -29,5 +30,6 @@ export async function createContext(
     user,
     localMember: await readLocalMemberSession(opts.req),
     localAdmin: await readLocalAdminSession(opts.req),
+    localViceAdmin: await readLocalViceAdminSession(opts.req),
   };
 }

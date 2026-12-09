@@ -79,6 +79,17 @@ interface BandEvent {
 
 type AttendanceStatus = "going" | "not-going" | "unknown" | "clear";
 
+const ROLE_PERMISSION_DEFINITIONS = [
+  ["月曆", [["calendar.view", "查看月曆"], ["calendar.edit", "編輯假期及日期資料"]]],
+  ["活動", [["events.view", "查看活動"], ["events.create", "新增活動"], ["events.edit", "編輯活動"], ["events.delete", "刪除活動"]]],
+  ["出席", [["attendance.view", "查看出席狀態"], ["attendance.edit", "更新出席狀態"]]],
+  ["成員", [["members.view", "查看成員"], ["members.create", "新增成員"], ["members.edit", "編輯成員"], ["members.delete", "刪除成員"]]],
+  ["Band 工作區", [["workspace.switch", "切換 Band"], ["workspace.manage", "管理 Band 工作區"]]],
+  ["器材借用", [["equipment.view", "查看器材借用平台"], ["equipment.manage", "管理器材借用"]]],
+  ["通知及推播", [["notifications.view", "查看通知"], ["notifications.send", "發送通知"], ["push.manage", "管理推播設定"]]],
+  ["幫助", [["help.view", "查看幫助及指南"]]],
+] as const;
+
 function getNextAttendanceStatus(
   currentStatus: string | undefined,
   requestedStatus: AttendanceStatus,
@@ -604,6 +615,24 @@ export default function Home() {
     staleTime: 0,
     refetchOnWindowFocus: true,
   });
+  const myPermissionsQuery = trpc.workspaces.myPermissions.useQuery(
+    { bandId: activeBandId },
+    {
+      enabled: Boolean(currentUser) && bandScopedQueriesReady,
+      staleTime: 0,
+      refetchOnWindowFocus: true,
+      refetchOnMount: true,
+    },
+  );
+  const permissionsQuery = trpc.workspaces.permissions.useQuery(
+    { bandId: activeBandId },
+    {
+      enabled: currentUser?.role === "admin" && bandScopedQueriesReady,
+      staleTime: 0,
+      refetchOnWindowFocus: true,
+      refetchOnMount: true,
+    },
+  );
   const bandManagementQuery = trpc.workspaces.manageList.useQuery(undefined, {
     enabled: false,
     staleTime: 0,
@@ -657,6 +686,33 @@ export default function Home() {
 
   const utils = trpc.useUtils();
   const switchWorkspaceMutation = trpc.workspaces.switch.useMutation();
+  const setPermissionMutation = trpc.workspaces.setPermission.useMutation({
+    onMutate: async input => {
+      await utils.workspaces.permissions.cancel({ bandId: input.bandId });
+      const previousPermissions = utils.workspaces.permissions.getData({ bandId: input.bandId });
+      utils.workspaces.permissions.setData({ bandId: input.bandId }, oldPermissions => {
+        return oldPermissions?.map(permission =>
+          permission.key === input.permissionKey
+            ? { ...permission, [input.role === "vice_admin" ? "viceAdmin" : "member"]: input.enabled }
+            : permission,
+        );
+      });
+      setPermissionPendingKey(`${input.role}:${input.permissionKey}`);
+      return { previousPermissions };
+    },
+    onSuccess: (_data, input) => {
+      showToast(`${input.role === "vice_admin" ? "副主席" : "成員"}權限已更新`, "success");
+    },
+    onError: (_error, input, context) => {
+      utils.workspaces.permissions.setData({ bandId: input.bandId }, context?.previousPermissions);
+      showToast("權限更新失敗，已還原設定", "error");
+    },
+    onSettled: (_data, _error, input) => {
+      setPermissionPendingKey(null);
+      void utils.workspaces.permissions.invalidate({ bandId: input.bandId });
+      void utils.workspaces.myPermissions.invalidate({ bandId: input.bandId });
+    },
+  });
   const createWorkspaceMutation = trpc.workspaces.create.useMutation({
     onMutate: async input => {
       await Promise.all([utils.workspaces.list.cancel(), utils.workspaces.manageList.cancel()]);
@@ -1248,6 +1304,8 @@ export default function Home() {
   const [showPushNotificationSettings, setShowPushNotificationSettings] =
     useState(false);
   const [showMobileMore, setShowMobileMore] = useState(false);
+  const [showPermissionSettings, setShowPermissionSettings] = useState(false);
+  const [permissionPendingKey, setPermissionPendingKey] = useState<string | null>(null);
   const [isMobileNavVisible, setIsMobileNavVisible] = useState(true);
   const mobileNavLastScrollYRef = useRef(0);
   const [autoEnableNotifications, setAutoEnableNotifications] = useState(false);
@@ -1271,6 +1329,11 @@ export default function Home() {
     },
     []
   );
+
+  const hasPermission = useCallback((permissionKey: string) => {
+    // 保留現有畫面在 permission query 尚未完成時的行為；真正安全性由後端 guard 負責。
+    return currentUser?.role === "admin" || myPermissionsQuery.data?.[permissionKey as keyof typeof myPermissionsQuery.data] !== false;
+  }, [currentUser?.role, myPermissionsQuery.data]);
 
   useEffect(() => {
     const available = workspacesQuery.data ?? [];
@@ -3289,7 +3352,7 @@ export default function Home() {
               </h3>
               <div className="flex items-center gap-2 ml-2 flex-shrink-0">
                 {eventModalMode === "view" &&
-                  (currentUser?.role === "admin" || currentUser?.role === "vice-admin") &&
+                  hasPermission("events.edit") &&
                   selectedEvent &&
                   !hasEventStartTimePassed(selectedEvent) && (
                     <button
@@ -3745,7 +3808,7 @@ export default function Home() {
                       ? `創建 ${1 + extraRepeatDates.filter(d => d && d !== eventDate).length} 個活動`
                       : "儲存活動"}
                   </button>
-                  {eventModalMode === "edit" && (
+                  {eventModalMode === "edit" && hasPermission("events.delete") && (
                     <button
                       type="button"
                       onClick={handleDeleteEvent}
@@ -4768,7 +4831,7 @@ export default function Home() {
 
           {/* Navigation */}
           <div className="hidden min-w-0 gap-1 sm:gap-2 mt-3 sm:mt-4 md:mt-5 pt-3 sm:pt-4 md:pt-5 border-t border-gray-100 flex-wrap md:flex">
-            <button
+            {hasPermission("calendar.view") && <button
               onClick={() => setCurrentView("calendar")}
               onPointerEnter={() => prefetchViewData("calendar")}
               onFocus={() => prefetchViewData("calendar")}
@@ -4776,8 +4839,8 @@ export default function Home() {
             >
               <i className="fas fa-calendar-alt" />
               <span>月曆</span>
-            </button>
-            <button
+            </button>}
+            {hasPermission("events.view") && <button
               onClick={() => setCurrentView("list")}
               onPointerEnter={() => prefetchViewData("list")}
               onFocus={() => prefetchViewData("list")}
@@ -4785,8 +4848,8 @@ export default function Home() {
             >
               <i className="fas fa-list" />
               <span>活動清單</span>
-            </button>
-            {currentUser?.role === "admin" && (
+            </button>}
+            {hasPermission("members.view") && (
               <button
                 onClick={() => setCurrentView("members")}
                 onPointerEnter={() => prefetchViewData("members")}
@@ -4805,6 +4868,16 @@ export default function Home() {
               >
                 <i className="fas fa-layer-group" />
                 <span>Band 管理</span>
+              </button>
+            )}
+            {currentUser?.role === "admin" && (
+              <button
+                onClick={() => setShowPermissionSettings(true)}
+                className="nav-tab text-xs sm:text-sm px-2 sm:px-3 py-1.5 sm:py-2"
+                title="角色權限設定"
+              >
+                <i className="fas fa-user-shield" />
+                <span>角色權限</span>
               </button>
             )}
             <a
@@ -4894,13 +4967,13 @@ export default function Home() {
                     <i className="fab fa-whatsapp text-sm" />
                     <span>本月通知</span>
                   </button>
-                  <button
+                  {hasPermission("events.create") && <button
                     onClick={() => openAddEventModal()}
                     className="band-gradient text-white text-xs sm:text-sm px-2 sm:px-4 py-2 rounded-lg sm:rounded-xl hover:shadow-md transition-all font-medium flex items-center gap-1 sm:gap-2 whitespace-nowrap flex-1 sm:flex-none justify-center sm:justify-start"
                   >
                     <i className="fas fa-plus" />
                     <span>新增活動</span>
-                  </button>
+                  </button>}
                 </div>
               )}
             </div>
@@ -4939,7 +5012,7 @@ export default function Home() {
               <h2 className="text-lg sm:text-xl md:text-2xl font-bold text-gray-800">
                 樂隊活動清單
               </h2>
-              {(currentUser?.role === "admin" || currentUser?.role === "vice-admin") && (
+              {(currentUser?.role === "admin" || currentUser?.role === "vice-admin") && hasPermission("events.create") && (
                 <button
                   onClick={() => openAddEventModal()}
                   className="band-gradient text-white text-xs sm:text-sm px-2 sm:px-4 py-2 rounded-lg sm:rounded-xl hover:shadow-md transition-all font-medium flex items-center gap-1 sm:gap-2 whitespace-nowrap w-full sm:w-auto justify-center sm:justify-start"
@@ -5327,25 +5400,25 @@ export default function Home() {
         )}
 
         {/* Members View (Admin only) */}
-        {currentView === "members" && currentUser?.role === "admin" && (
+        {currentView === "members" && hasPermission("members.view") && (
           <div className="glass-panel rounded-2xl p-5 shadow-lg">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4 mb-5">
               <h2 className="text-xl font-bold text-gray-800">樂隊成員管理</h2>
               <div className="flex gap-2 flex-wrap">
-                <button
+                {currentUser?.role === "admin" && <button
                   onClick={handleResetAdminPassword}
                   className="bg-gray-100 text-gray-700 text-sm px-4 py-2 rounded-xl hover:bg-gray-200 transition-all flex items-center gap-2"
                 >
                   <i className="fas fa-key" />
                   重設主管密碼
-                </button>
-                <button
+                </button>}
+                {currentUser?.role === "admin" && <button
                   onClick={handleResetViceAdminPassword}
                   className="bg-blue-50 text-blue-700 text-sm px-4 py-2 rounded-xl hover:bg-blue-100 transition-all flex items-center gap-2"
                 >
                   <i className="fas fa-star" />
                   重設副主席密碼
-                </button>
+                </button>}
               </div>
             </div>
             <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 mb-5">
@@ -5423,20 +5496,20 @@ export default function Home() {
                           </div>
                         </div>
                         <div className="flex gap-1.5">
-                          <button
+                          {hasPermission("members.edit") && <button
                             onClick={() => handleResetMemberPassword(member.id)}
                             className="w-8 h-8 rounded-lg bg-amber-50 text-amber-700 hover:bg-amber-100 flex items-center justify-center transition-colors"
                             title="重設密碼"
                           >
                             <i className="fas fa-key text-xs" />
-                          </button>
-                          <button
+                          </button>}
+                          {hasPermission("members.delete") && <button
                             onClick={() => handleDeleteMember(member.id)}
                             className="w-8 h-8 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 flex items-center justify-center transition-colors"
                             title="刪除成員"
                           >
                             <i className="fas fa-trash-alt text-xs" />
-                          </button>
+                          </button>}
                         </div>
                       </div>
                       <div className="mt-3 pt-3 border-t border-gray-200">
@@ -5477,7 +5550,7 @@ export default function Home() {
             aria-label="手機主導航"
             className={`fixed inset-x-0 bottom-0 z-[950] grid grid-cols-4 gap-1 border-t border-amber-200 bg-[#fffaf0]/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 shadow-[0_-8px_24px_rgba(91,65,32,0.12)] backdrop-blur transition-[transform,opacity] duration-[250ms] ease-in-out will-change-transform md:hidden ${isMobileNavVisible ? "translate-y-0 opacity-100" : "translate-y-full opacity-0 pointer-events-none"}`}
           >
-            <button
+            {hasPermission("calendar.view") && <button
               type="button"
               onClick={() => handleMobileViewChange("calendar")}
               className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11px] font-semibold leading-4 ${currentView === "calendar" ? "bg-amber-200 text-amber-950" : "text-gray-600 hover:bg-amber-100"}`}
@@ -5485,8 +5558,8 @@ export default function Home() {
             >
               <i className="fas fa-calendar-alt text-base" aria-hidden="true" />
               <span>月曆</span>
-            </button>
-            <button
+            </button>}
+            {hasPermission("events.view") && <button
               type="button"
               onClick={() => handleMobileViewChange("list")}
               className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11px] font-semibold leading-4 ${currentView === "list" ? "bg-amber-200 text-amber-950" : "text-gray-600 hover:bg-amber-100"}`}
@@ -5494,8 +5567,8 @@ export default function Home() {
             >
               <i className="fas fa-list text-base" aria-hidden="true" />
               <span>活動</span>
-            </button>
-            {currentUser.role === "admin" && (
+            </button>}
+            {hasPermission("members.view") && (
               <button
                 type="button"
                 onClick={() => handleMobileViewChange("members")}
@@ -5565,6 +5638,16 @@ export default function Home() {
                   {currentUser.role === "admin" && (
                     <button
                       type="button"
+                      onClick={() => { setShowMobileMore(false); setShowPermissionSettings(true); }}
+                      className="flex min-h-12 items-center gap-2 rounded-xl border border-amber-200 bg-white px-3 py-2 text-left text-sm font-medium text-gray-700 hover:bg-amber-100"
+                    >
+                      <i className="fas fa-user-shield w-5 text-center text-amber-700" aria-hidden="true" />
+                      角色權限設定
+                    </button>
+                  )}
+                  {currentUser.role === "admin" && (
+                    <button
+                      type="button"
                       onClick={() => { setShowMobileMore(false); setShowPushNotificationSettings(true); }}
                       className="flex min-h-12 items-center gap-2 rounded-xl border border-amber-200 bg-white px-3 py-2 text-left text-sm font-medium text-gray-700 hover:bg-amber-100"
                     >
@@ -5595,6 +5678,93 @@ export default function Home() {
             </div>
           )}
         </>
+      )}
+
+      {showPermissionSettings && currentUser?.role === "admin" && (
+        <div
+          className="fixed inset-0 z-[1200] flex items-center justify-center bg-black/45 p-3 backdrop-blur-sm sm:p-5"
+          role="presentation"
+          onClick={() => setShowPermissionSettings(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="permission-settings-title"
+            className="max-h-[90dvh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-amber-200 bg-[#fffaf0] p-4 shadow-2xl sm:p-6"
+            onClick={event => event.stopPropagation()}
+          >
+            <div className="mb-4 flex min-w-0 items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 id="permission-settings-title" className="break-words text-lg font-bold text-amber-950 sm:text-xl">
+                  角色權限設定
+                </h2>
+                <p className="mt-1 break-words text-sm leading-5 text-gray-600">
+                  目前 Band：{workspacesQuery.data?.find(workspace => workspace.id === activeBandId)?.name ?? "目前 Band"}
+                </p>
+                <p className="mt-1 text-xs leading-5 text-gray-500">主管擁有全部權限；以下設定只套用於目前 Band。</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPermissionSettings(false)}
+                className="shrink-0 rounded-lg px-3 py-2 text-gray-500 hover:bg-amber-100"
+                aria-label="關閉角色權限設定"
+              >
+                ✕
+              </button>
+            </div>
+
+            {permissionsQuery.isLoading ? (
+              <div className="rounded-xl border border-amber-100 bg-white p-6 text-center text-sm text-gray-500">正在載入權限設定…</div>
+            ) : (
+              <div className="space-y-4">
+                {ROLE_PERMISSION_DEFINITIONS.map(([category, definitions]) => (
+                  <section key={category} className="overflow-hidden rounded-xl border border-amber-100 bg-white">
+                    <div className="border-b border-amber-100 bg-amber-50 px-3 py-2 text-sm font-bold text-amber-900">{category}</div>
+                    <div className="divide-y divide-amber-50">
+                      {definitions.map(([key, label]) => {
+                        const row = permissionsQuery.data?.find(permission => permission.key === key);
+                        const toggle = (role: "vice_admin" | "member") => {
+                          const enabled = role === "vice_admin" ? Boolean(row?.viceAdmin) : Boolean(row?.member);
+                          setPermissionMutation.mutate({
+                            bandId: activeBandId,
+                            role,
+                            permissionKey: key,
+                            enabled: !enabled,
+                          });
+                        };
+                        return (
+                          <div key={key} className="grid min-w-0 grid-cols-1 gap-2 px-3 py-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center sm:gap-4">
+                            <span className="min-w-0 break-words text-sm leading-5 text-gray-700">{label}</span>
+                            {(["vice_admin", "member"] as const).map(role => {
+                              const enabled = role === "vice_admin" ? Boolean(row?.viceAdmin) : Boolean(row?.member);
+                              const pending = permissionPendingKey === `${role}:${key}`;
+                              return (
+                                <button
+                                  key={role}
+                                  type="button"
+                                  role="switch"
+                                  aria-checked={enabled}
+                                  disabled={pending || setPermissionMutation.isPending}
+                                  onClick={() => toggle(role)}
+                                  className={`flex min-h-10 items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-xs font-semibold transition sm:min-w-28 ${enabled ? "border-amber-300 bg-amber-100 text-amber-950" : "border-gray-200 bg-gray-50 text-gray-500"} ${pending ? "opacity-60" : ""}`}
+                                >
+                                  <span>{role === "vice_admin" ? "副主席" : "成員"}</span>
+                                  <span aria-hidden="true" className={`inline-flex h-5 w-9 items-center rounded-full p-0.5 ${enabled ? "bg-amber-500" : "bg-gray-300"}`}>
+                                    <span className={`h-4 w-4 rounded-full bg-white shadow transition-transform ${enabled ? "translate-x-4" : "translate-x-0"}`} />
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
       )}
 
       {/* Toast */}

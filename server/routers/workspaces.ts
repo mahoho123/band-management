@@ -20,6 +20,7 @@ import {
   setBandMembership,
   updateBandWorkspace,
 } from "../workspaceDb";
+import { getMyBandPermissionMap, isPermissionKey, listBandRolePermissions, requireGlobalChairman, setBandRolePermission, type PermissionKey, type PermissionRole } from "../permissions";
 
 function currentUserId(user: { id: number | string }) {
   const id = Number(user.id);
@@ -133,6 +134,32 @@ export const workspaceRouter = router({
     .query(async ({ ctx, input }) => {
       await requireBandManager(ctx, input.bandId);
       return listBandMemberships(input.bandId);
+    }),
+
+  permissions: publicProcedure
+    .input(z.object({ bandId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      await requireGlobalChairman(ctx);
+      await requireBandManager(ctx, input.bandId);
+      return listBandRolePermissions(input.bandId);
+    }),
+
+  myPermissions: publicProcedure
+    .input(z.object({ bandId: z.number().int().positive() }))
+    .query(({ ctx, input }) => getMyBandPermissionMap(ctx, input.bandId)),
+
+  setPermission: publicProcedure
+    .input(z.object({
+      bandId: z.number().int().positive(),
+      role: z.enum(["vice_admin", "member"]),
+      permissionKey: z.string().refine(isPermissionKey, "權限代號無效"),
+      enabled: z.boolean(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      await requireGlobalChairman(ctx);
+      await requireBandManager(ctx, input.bandId);
+      const permissionKey = input.permissionKey as PermissionKey;
+      return setBandRolePermission(input.bandId, input.role as PermissionRole, permissionKey, input.enabled);
     }),
 
   setMembership: publicProcedure

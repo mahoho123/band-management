@@ -148,6 +148,13 @@
       "when": 1796794960925,
       "tag": "0020_black_chamber",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "5",
+      "when": 1796828598680,
+      "tag": "0021_superb_malcolm_colcord",
+      "breakpoints": true
     }
   ]
 }

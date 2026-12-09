@@ -60,6 +60,24 @@ export const bandMemberships = mysqlTable("band_memberships", {
 export type BandMembership = typeof bandMemberships.$inferSelect;
 export type InsertBandMembership = typeof bandMemberships.$inferInsert;
 
+// Band-scoped dynamic permissions. Missing rows intentionally fall back to
+// the application defaults so existing users keep the current behaviour.
+export const bandRolePermissions = mysqlTable("band_role_permissions", {
+  id: int("id").autoincrement().primaryKey(),
+  bandId: int("bandId").notNull(),
+  role: mysqlEnum("role", ["vice_admin", "member"]).notNull(),
+  permissionKey: varchar("permissionKey", { length: 80 }).notNull(),
+  enabled: int("enabled").default(1).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  bandRoleKeyIdx: uniqueIndex("band_role_permissions_band_role_key_idx").on(table.bandId, table.role, table.permissionKey),
+  bandIdx: index("band_role_permissions_band_idx").on(table.bandId),
+}));
+
+export type BandRolePermission = typeof bandRolePermissions.$inferSelect;
+export type InsertBandRolePermission = typeof bandRolePermissions.$inferInsert;
+
 // Band Management System Tables
 export const bandMembers = mysqlTable("band_members", {
   id: int("id").autoincrement().primaryKey(),
