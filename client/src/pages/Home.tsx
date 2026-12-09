@@ -594,7 +594,7 @@ export default function Home() {
     enabled: selectedManagementBandId !== null,
     staleTime: 0,
   });
-  const unreadNotificationsQuery = trpc.band.getUnreadNotifications.useQuery(undefined, {
+  const unreadNotificationsQuery = trpc.band.getUnreadNotifications.useQuery({ bandId: activeBandId }, {
     enabled: Boolean(currentUser),
     staleTime: 5_000,
     refetchInterval: 15_000,
@@ -604,27 +604,30 @@ export default function Home() {
   // tRPC queries
   // ref  // refetchInterval 降至 30 秒，依賴 Socket.IO 即時推送來更新資料
   // staleTime 30s 避免重新窗口焦點時不必要的重新載入
-  const systemDataQuery = trpc.band.getSystemData.useQuery(undefined, {
+  const systemDataQuery = trpc.band.getSystemData.useQuery(
+    currentUser ? { bandId: activeBandId } : undefined,
+    {
     refetchInterval: 10000,
     staleTime: 0,
     refetchOnWindowFocus: true,
     refetchOnMount: true,
-  });
-  const membersQuery = trpc.band.getMembers.useQuery(undefined, {
+    },
+  );
+  const membersQuery = trpc.band.getMembers.useQuery({ bandId: activeBandId }, {
     enabled: Boolean(currentUser),
     refetchInterval: 10000,
     staleTime: 0,
     refetchOnWindowFocus: true,
     refetchOnMount: true,
   });
-  const eventsQuery = trpc.band.getEvents.useQuery(undefined, {
+  const eventsQuery = trpc.band.getEvents.useQuery({ bandId: activeBandId }, {
     enabled: Boolean(currentUser),
     refetchInterval: 10000,
     staleTime: 0,
     refetchOnWindowFocus: true,
     refetchOnMount: true,
   });
-  const holidaysQuery = trpc.band.getHolidays.useQuery(undefined, {
+  const holidaysQuery = trpc.band.getHolidays.useQuery({ bandId: activeBandId }, {
     enabled: Boolean(currentUser),
     refetchInterval: 60000,
     staleTime: 0,
@@ -1258,11 +1261,16 @@ export default function Home() {
               setFilterByDate(null);
               setCurrentView("calendar");
               void Promise.all([
-                utils.band.getSystemData.invalidate(),
-                utils.band.getMembers.invalidate(),
-                utils.band.getEvents.invalidate(),
-                utils.band.getHolidays.invalidate(),
-                utils.band.getUnreadNotifications.invalidate(),
+                utils.band.getSystemData.invalidate({ bandId: activeBandId }),
+                utils.band.getSystemData.invalidate({ bandId: routeBand.id }),
+                utils.band.getMembers.invalidate({ bandId: activeBandId }),
+                utils.band.getMembers.invalidate({ bandId: routeBand.id }),
+                utils.band.getEvents.invalidate({ bandId: activeBandId }),
+                utils.band.getEvents.invalidate({ bandId: routeBand.id }),
+                utils.band.getHolidays.invalidate({ bandId: activeBandId }),
+                utils.band.getHolidays.invalidate({ bandId: routeBand.id }),
+                utils.band.getUnreadNotifications.invalidate({ bandId: activeBandId }),
+                utils.band.getUnreadNotifications.invalidate({ bandId: routeBand.id }),
               ]);
             },
           },
@@ -1294,6 +1302,7 @@ export default function Home() {
 
   const handleWorkspaceChange = (bandId: number) => {
     if (bandId === activeBandId || switchWorkspaceMutation.isPending) return;
+    const previousBandId = activeBandId;
     switchWorkspaceMutation.mutate(
       { bandId },
       {
@@ -1306,11 +1315,16 @@ export default function Home() {
           setFilterByDate(null);
           setCurrentView("calendar");
           void Promise.all([
-            utils.band.getSystemData.invalidate(),
-            utils.band.getMembers.invalidate(),
-            utils.band.getEvents.invalidate(),
-            utils.band.getHolidays.invalidate(),
-            utils.band.getUnreadNotifications.invalidate(),
+            utils.band.getSystemData.invalidate({ bandId: previousBandId }),
+            utils.band.getSystemData.invalidate({ bandId }),
+            utils.band.getMembers.invalidate({ bandId: previousBandId }),
+            utils.band.getMembers.invalidate({ bandId }),
+            utils.band.getEvents.invalidate({ bandId: previousBandId }),
+            utils.band.getEvents.invalidate({ bandId }),
+            utils.band.getHolidays.invalidate({ bandId: previousBandId }),
+            utils.band.getHolidays.invalidate({ bandId }),
+            utils.band.getUnreadNotifications.invalidate({ bandId: previousBandId }),
+            utils.band.getUnreadNotifications.invalidate({ bandId }),
           ]);
           showToast("已切換工作區", "success");
         },
