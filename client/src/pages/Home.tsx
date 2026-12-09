@@ -17,6 +17,7 @@ import PWAInstallPrompt from "@/components/PWAInstallPrompt";
 import { BandWorkspaceSwitcher } from "@/components/BandWorkspaceSwitcher";
 import { CustomPopoverDropdown } from "@/components/CustomPopoverDropdown";
 import { clearOfflineQueryCache } from "@/lib/offlineCache";
+import { clearLocalSessionToken, setLocalSessionToken } from "@/lib/localSessionToken";
 
 
 import { trpc } from "@/lib/trpc";
@@ -1393,7 +1394,7 @@ export default function Home() {
           { bandId: routeBand.id },
           {
             onSuccess: result => {
-              if (result.sessionToken) sessionStorage.setItem("bandLocalSessionToken", result.sessionToken);
+              if (result.sessionToken) setLocalSessionToken(result.sessionToken);
               setActiveBandId(routeBand.id);
               sessionStorage.setItem("bandActiveBandId", String(routeBand.id));
               setSelectedEventId(null);
@@ -1486,7 +1487,7 @@ export default function Home() {
       { bandId },
       {
         onSuccess: result => {
-          if (result.sessionToken) sessionStorage.setItem("bandLocalSessionToken", result.sessionToken);
+          if (result.sessionToken) setLocalSessionToken(result.sessionToken);
           // Cookie 已由後端更新；保留 optimistic cache，避免舊 session
           // 查詢結果在重新驗證前短暫把畫面切回來源 Band。
           utils.auth.localSession.setData(undefined, current =>
@@ -1735,7 +1736,7 @@ export default function Home() {
       {
         onSuccess: result => {
           if (result.success) {
-            if (result.sessionToken) sessionStorage.setItem("bandLocalSessionToken", result.sessionToken);
+            if (result.sessionToken) setLocalSessionToken(result.sessionToken);
             const user = {
               id: "admin" as const,
               role: "admin" as const,
@@ -1796,7 +1797,8 @@ export default function Home() {
     return null;
   };
 
-  const handleMemberLoginSubmit = () => {
+  const handleMemberLoginSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
     if (verifyMemberPasswordMutation.isPending) return;
     const memberName = memberLoginState.memberName.trim();
     const password = memberLoginState.password;
@@ -1819,7 +1821,7 @@ export default function Home() {
             showToast(message, "error");
             return;
           }
-          if (result.sessionToken) sessionStorage.setItem("bandLocalSessionToken", result.sessionToken);
+          if (result.sessionToken) setLocalSessionToken(result.sessionToken);
           const session = await syncMemberBandAfterLogin(result.bandId);
           if (!session || session.memberId !== result.memberId || session.bandId !== result.bandId) {
             const message = "登入已驗證，但工作階段尚未同步完成，請再試一次";
@@ -1856,7 +1858,7 @@ export default function Home() {
       {
         onSuccess: async result => {
           if (result.success) {
-            if ("sessionToken" in result && result.sessionToken) sessionStorage.setItem("bandLocalSessionToken", result.sessionToken);
+            if ("sessionToken" in result && result.sessionToken) setLocalSessionToken(result.sessionToken);
             const authenticatedBandId = "bandId" in result ? result.bandId : loginBandId;
             const session = await syncMemberBandAfterLogin(authenticatedBandId);
             if (!session || session.bandId !== authenticatedBandId || session.role !== "vice-admin") {
@@ -1899,7 +1901,7 @@ export default function Home() {
     });
     setCurrentUser(null);
     sessionStorage.removeItem("bandCurrentUser");
-    sessionStorage.removeItem("bandLocalSessionToken");
+    clearLocalSessionToken();
     setLoginBandId(0);
     setLoginBandSelected(false);
     setMemberLoginState({ memberName: "", password: "" });

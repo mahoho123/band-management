@@ -7,6 +7,7 @@ import { createRoot } from "react-dom/client";
 import superjson from "superjson";
 import App from "./App";
 import { getLoginUrl } from "./const";
+import { getLocalSessionToken } from "./lib/localSessionToken";
 import "./index.css";
 
 // ============================================
@@ -175,7 +176,7 @@ const trpcClient = trpc.createClient({
       fetch(input, init) {
         const controller = new AbortController();
         const timeout = window.setTimeout(() => controller.abort(), 12_000);
-        const sessionToken = sessionStorage.getItem("bandLocalSessionToken");
+        const sessionToken = getLocalSessionToken();
         const headers = new Headers(init?.headers);
         if (sessionToken) headers.set("Authorization", `Bearer ${sessionToken}`);
         else headers.delete("Authorization");
