@@ -17,6 +17,7 @@ import { BandWorkspaceSwitcher } from "@/components/BandWorkspaceSwitcher";
 
 
 import { trpc } from "@/lib/trpc";
+import { useRoute } from "wouter";
 import {
   buildEventDates,
   commitRepeatDates,
@@ -524,6 +525,9 @@ export default function Home() {
   // 啟用實時同步
   useRealtimeSync();
 
+  const [, bandRouteParams] = useRoute("/band/:slug");
+  const bandSlug = bandRouteParams?.slug;
+
   const [activeBandId, setActiveBandId] = useState<number>(() => {
     const saved = sessionStorage.getItem("bandActiveBandId");
     const parsed = saved ? Number(saved) : 1;
@@ -540,8 +544,15 @@ export default function Home() {
   });
   const loginMembersQuery = trpc.band.getLoginMembers.useQuery(
     { bandId: loginBandId },
-    { staleTime: 30_000, refetchOnWindowFocus: false }
+    {
+      enabled: !bandSlug || Boolean(loginBandsQuery.data?.some(band => band.slug === bandSlug)),
+      staleTime: 30_000,
+      refetchOnWindowFocus: false,
+    }
   );
+  const loginBandName = bandSlug
+    ? (loginBandsQuery.data?.find(band => band.slug === bandSlug)?.name ?? "載入 Band…")
+    : (loginBandsQuery.data?.find(band => band.id === loginBandId)?.name ?? "目前 Band");
   const [showBandManagement, setShowBandManagement] = useState(false);
   const [showNotificationCenter, setShowNotificationCenter] = useState(false);
   const [selectedManagementBandId, setSelectedManagementBandId] = useState<number | null>(null);
@@ -1076,10 +1087,18 @@ export default function Home() {
 
   useEffect(() => {
     const available = loginBandsQuery.data ?? [];
+    const routeBand = bandSlug
+      ? available.find(band => band.slug === bandSlug)
+      : undefined;
+    if (routeBand && routeBand.id !== loginBandId) {
+      setLoginBandId(routeBand.id);
+      setMemberLoginState(null);
+      return;
+    }
     if (available.length > 0 && !available.some(band => band.id === loginBandId)) {
       setLoginBandId(available[0].id);
     }
-  }, [loginBandId, loginBandsQuery.data]);
+  }, [bandSlug, loginBandId, loginBandsQuery.data]);
 
   const handleWorkspaceChange = (bandId: number) => {
     if (bandId === activeBandId || switchWorkspaceMutation.isPending) return;
@@ -2736,22 +2755,9 @@ export default function Home() {
                   </div>
                 ) : (
                   <>
-                    <div className="mb-2 sm:mb-3">
-                      <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">
-                        選擇 Band
-                      </label>
-                      <select
-                        value={loginBandId}
-                        onChange={e => {
-                          setLoginBandId(Number(e.target.value));
-                          setMemberLoginState(null);
-                        }}
-                        className="w-full px-3 py-2 border border-gray-300 rounded-xl bg-white text-sm sm:text-base focus:ring-2 focus:ring-amber-400 outline-none"
-                      >
-                        {(loginBandsQuery.data || []).map(band => (
-                          <option key={band.id} value={band.id}>{band.name}</option>
-                        ))}
-                      </select>
+                    <div className="mb-2 sm:mb-3 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2.5">
+                      <div className="text-xs text-amber-700">正在登入 Band</div>
+                      <div className="font-semibold text-amber-900 text-sm sm:text-base">{loginBandName}</div>
                     </div>
                     <div className="space-y-1.5 sm:space-y-2 max-h-48 sm:max-h-64 overflow-y-auto mb-2 sm:mb-4">
                       {(loginMembersQuery.data || []).length === 0 ? (
