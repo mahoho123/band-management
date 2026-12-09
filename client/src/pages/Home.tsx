@@ -774,7 +774,11 @@ export default function Home() {
             : permission,
         );
       });
-      setPermissionPendingKey(`${input.role}:${input.permissionKey}`);
+      setPermissionPendingKey(previous => {
+        const next = new Set(previous);
+        next.add(`${input.role}:${input.permissionKey}`);
+        return next;
+      });
       return { previousPermissions };
     },
     onSuccess: (_data, input) => {
@@ -785,7 +789,11 @@ export default function Home() {
       showToast("權限更新失敗，已還原設定", "error");
     },
     onSettled: (_data, _error, input) => {
-      setPermissionPendingKey(null);
+      setPermissionPendingKey(previous => {
+        const next = new Set(previous);
+        next.delete(`${input.role}:${input.permissionKey}`);
+        return next;
+      });
       void utils.workspaces.permissions.invalidate({ bandId: input.bandId });
       void utils.workspaces.myPermissions.invalidate({ bandId: input.bandId });
     },
@@ -910,6 +918,9 @@ export default function Home() {
   const optimisticHolidayIdRef = useRef(-1);
   const attendanceInFlightRef = useRef(new Set<string>());
   const eventSubmissionInFlightRef = useRef(false);
+  const deleteMemberInFlightRef = useRef(new Set<number>());
+  const deleteEventInFlightRef = useRef(new Set<number>());
+  const workspacePendingRef = useRef(new Set<string>());
 
   // tRPC mutations. List/toggle mutations update the React Query cache before
   // the request leaves the browser, then reconcile or roll back in the background.
@@ -1386,7 +1397,8 @@ export default function Home() {
     useState(false);
   const [showMobileMore, setShowMobileMore] = useState(false);
   const [showPermissionSettings, setShowPermissionSettings] = useState(false);
-  const [permissionPendingKey, setPermissionPendingKey] = useState<string | null>(null);
+  const [permissionPendingKey, setPermissionPendingKey] = useState<Set<string>>(new Set());
+  const [workspacePendingKeys, setWorkspacePendingKeys] = useState<Set<string>>(new Set());
   const [isMobileNavVisible, setIsMobileNavVisible] = useState(true);
   const mobileNavLastScrollYRef = useRef(0);
   const [autoEnableNotifications, setAutoEnableNotifications] = useState(false);
@@ -1410,6 +1422,22 @@ export default function Home() {
     },
     []
   );
+
+  const beginWorkspaceAction = useCallback((key: string) => {
+    if (workspacePendingRef.current.has(key)) return false;
+    workspacePendingRef.current.add(key);
+    setWorkspacePendingKeys(previous => new Set(previous).add(key));
+    return true;
+  }, []);
+
+  const endWorkspaceAction = useCallback((key: string) => {
+    workspacePendingRef.current.delete(key);
+    setWorkspacePendingKeys(previous => {
+      const next = new Set(previous);
+      next.delete(key);
+      return next;
+    });
+  }, []);
 
   const hasPermission = useCallback((permissionKey: string) => {
     // Permission data is authoritative for non-admin users. Never render a
@@ -1463,7 +1491,8 @@ export default function Home() {
     if (routeBand && routeBand.id !== activeBandId) {
       // A Band short URL is a workspace boundary. Align the admin session
       // before rendering Band-scoped queries from the previous workspace.
-      if (!switchWorkspaceMutation.isPending) {
+      if (!workspacePendingRef.current.has(`switch:${routeBand.id}`)) {
+        workspacePendingRef.current.add(`switch:${routeBand.id}`);
         switchWorkspaceMutation.mutate(
           { bandId: routeBand.id },
           {
@@ -1489,6 +1518,7 @@ export default function Home() {
                 utils.band.getUnreadNotifications.invalidate({ bandId: routeBand.id }),
               ]);
             },
+            onSettled: () => endWorkspaceAction(`switch:${routeBand.id}`),
           },
         );
       }
@@ -1499,7 +1529,7 @@ export default function Home() {
       setActiveBandId(firstBandId);
       sessionStorage.setItem("bandActiveBandId", String(firstBandId));
     }
-  }, [activeBandId, bandSlug, switchWorkspaceMutation.isPending, workspacesQuery.data]);
+  }, [activeBandId, bandSlug, endWorkspaceAction, workspacesQuery.data]);
 
   useEffect(() => {
     const available = loginBandsQuery.data ?? [];
@@ -1540,7 +1570,8 @@ export default function Home() {
   };
 
   const handleWorkspaceChange = (bandId: number) => {
-    if (bandId === activeBandId || switchWorkspaceMutation.isPending) return;
+    const actionKey = `switch:${bandId}`;
+    if (bandId === activeBandId || !beginWorkspaceAction(actionKey)) return;
     const previousBandId = activeBandId;
     const previousLocalSession = utils.auth.localSession.getData();
 
@@ -1587,6 +1618,7 @@ export default function Home() {
           utils.auth.localSession.setData(undefined, previousLocalSession);
           showToast(error.message || "切換工作區失敗", "error");
         },
+        onSettled: () => endWorkspaceAction(actionKey),
       },
     );
   };
@@ -1604,8 +1636,10 @@ export default function Home() {
 
   const handleCreateWorkspace = (event: React.FormEvent) => {
     event.preventDefault();
+    if (!beginWorkspaceAction("create")) return;
     const name = newBandName.trim();
     if (!name) {
+      endWorkspaceAction("create");
       showToast("請輸入 Band 名稱", "error");
       return;
     }
@@ -1622,14 +1656,18 @@ export default function Home() {
           showToast("Band 已建立", "success");
         },
         onError: error => showToast(error.message || "建立 Band 失敗", "error"),
+        onSettled: () => endWorkspaceAction("create"),
       },
     );
   };
 
   const handleRenameWorkspace = (event: React.FormEvent) => {
     event.preventDefault();
+    const actionKey = `rename:${selectedManagementBandId ?? "none"}`;
+    if (!beginWorkspaceAction(actionKey)) return;
     const slug = renameBandSlug.trim();
     if (!selectedManagementBandId || !renameBandName.trim() || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+      endWorkspaceAction(actionKey);
       showToast("網址代號只可使用小寫英文字母、數字及連字號", "error");
       return;
     }
@@ -1641,6 +1679,7 @@ export default function Home() {
           showToast("Band 名稱、網址代號及 Logo 已更新", "success");
         },
         onError: error => showToast(error.message || "更新 Band 設定失敗", "error"),
+        onSettled: () => endWorkspaceAction(actionKey),
       },
     );
   };
@@ -1666,6 +1705,8 @@ export default function Home() {
   };
 
   const handleToggleWorkspace = (bandId: number, isActive: boolean) => {
+    const actionKey = `active:${bandId}`;
+    if (!beginWorkspaceAction(actionKey)) return;
     setWorkspaceActiveMutation.mutate(
       { bandId, isActive },
       {
@@ -1673,6 +1714,7 @@ export default function Home() {
           showToast(isActive ? "Band 已啟用" : "Band 已停用", "success");
         },
         onError: error => showToast(error.message || "更新 Band 狀態失敗", "error"),
+        onSettled: () => endWorkspaceAction(actionKey),
       },
     );
   };
@@ -1683,6 +1725,8 @@ export default function Home() {
       return;
     }
     if (!window.confirm(`確定要永久刪除「${bandName}」？刪除後只會移除 Band 及會員關聯，不能復原。`)) return;
+    const actionKey = `delete:${bandId}`;
+    if (!beginWorkspaceAction(actionKey)) return;
     deleteWorkspaceMutation.mutate(
       { bandId },
       {
@@ -1693,6 +1737,7 @@ export default function Home() {
           showToast("Band 已刪除", "success");
         },
         onError: error => showToast(error.message || "刪除 Band 失敗", "error"),
+        onSettled: () => endWorkspaceAction(actionKey),
       },
     );
   };
@@ -1703,6 +1748,8 @@ export default function Home() {
       showToast("請選擇會員及目標 Band", "error");
       return;
     }
+    const actionKey = `move:${selectedBandMemberId}`;
+    if (!beginWorkspaceAction(actionKey)) return;
     moveMemberMutation.mutate(
       { memberId: selectedBandMemberId, targetBandId: memberTargetBandId },
       {
@@ -1720,6 +1767,7 @@ export default function Home() {
           showToast("會員所屬 Band 已更新", "success");
         },
         onError: error => showToast(error.message || "更新會員 Band 失敗", "error"),
+        onSettled: () => endWorkspaceAction(actionKey),
       },
     );
   };
@@ -2319,18 +2367,21 @@ export default function Home() {
   };
 
   const handleDeleteEvent = () => {
-    if (!selectedEventId || deleteEventMutation.isPending) return;
-    const event = eventsQuery.data?.find(e => e.id === selectedEventId);
+    const eventId = selectedEventId;
+    if (!eventId || deleteEventInFlightRef.current.has(eventId)) return;
+    const event = eventsQuery.data?.find(e => e.id === eventId);
     if (event && isEventEnded(event))
       return showToast("此活動已結束，不能刪除", "error");
 
+    deleteEventInFlightRef.current.add(eventId);
     deleteEventMutation.mutate(
-      { id: selectedEventId },
+      { id: eventId },
       {
         onSuccess: () => {
           setShowEventModal(false);
           showToast("活動已刪除", "success");
         },
+        onSettled: () => deleteEventInFlightRef.current.delete(eventId),
       }
     );
   };
@@ -2541,7 +2592,8 @@ export default function Home() {
   };
 
   const handleDeleteMember = (memberId: number) => {
-    if (deleteMemberMutation.isPending) return;
+    if (deleteMemberInFlightRef.current.has(memberId)) return;
+    deleteMemberInFlightRef.current.add(memberId);
     deleteMemberMutation.mutate(
       { id: memberId },
       {
@@ -2553,6 +2605,7 @@ export default function Home() {
           }
           showToast("成員已刪除", "success");
         },
+        onSettled: () => deleteMemberInFlightRef.current.delete(memberId),
       }
     );
   };
@@ -4503,7 +4556,7 @@ export default function Home() {
               <h4 className="font-semibold text-amber-900 mb-2">建立新 Band</h4>
               <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2">
                 <input value={newBandName} onChange={event => setNewBandName(event.target.value)} placeholder="Band 名稱" className="rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-amber-300" />
-                <button type="submit" disabled={createWorkspaceMutation.isPending} className="band-gradient rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">建立 Band</button>
+                <button type="submit" disabled={workspacePendingKeys.has("create")} className="band-gradient rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{workspacePendingKeys.has("create") ? "建立中…" : "建立 Band"}</button>
               </div>
             </form>
 
@@ -4602,7 +4655,7 @@ export default function Home() {
                       );
                     })()}
                     <p className="text-xs leading-5 text-gray-500">主管或此 Band 副主席可加入／更換 Logo；按「移除 Logo」後儲存即可清除。</p>
-                    <button type="submit" disabled={!selectedManagementBandId || renameWorkspaceMutation.isPending} className="rounded-lg bg-gray-800 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">儲存設定</button>
+                    <button type="submit" disabled={!selectedManagementBandId || workspacePendingKeys.has(`rename:${selectedManagementBandId ?? "none"}`)} className="rounded-lg bg-gray-800 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">{workspacePendingKeys.has(`rename:${selectedManagementBandId ?? "none"}`) ? "儲存中…" : "儲存設定"}</button>
                   </div>
                   {selectedManagementBandId && (
                     <button type="button" onClick={() => {
@@ -4615,7 +4668,7 @@ export default function Home() {
                   {selectedManagementBandId && selectedManagementBandId !== 1 && (
                     <button
                       type="button"
-                      disabled={deleteWorkspaceMutation.isPending}
+                      disabled={workspacePendingKeys.has(`delete:${selectedManagementBandId}`)}
                       onClick={() => {
                         const selected = bandManagementQuery.data?.find(workspace => workspace.id === selectedManagementBandId);
                         if (selected) handleDeleteWorkspace(selected.id, selected.name);
@@ -4655,7 +4708,7 @@ export default function Home() {
                       }))}
                       buttonClassName="border-blue-200 bg-white"
                     />
-                    <button type="submit" disabled={!selectedBandMemberId || !memberTargetBandId || moveMemberMutation.isPending} className="min-h-10 rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold leading-5 text-white disabled:opacity-50">套用</button>
+                    <button type="submit" disabled={!selectedBandMemberId || !memberTargetBandId || workspacePendingKeys.has(`move:${selectedBandMemberId ?? "none"}`)} className="min-h-10 rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold leading-5 text-white disabled:opacity-50">{workspacePendingKeys.has(`move:${selectedBandMemberId ?? "none"}`) ? "處理中…" : "套用"}</button>
                   </div>
                   {(memberDirectoryQuery.data ?? []).length === 0 && <p className="mt-2 text-xs text-blue-700">目前沒有可管理的會員。</p>}
                 </form>
@@ -4688,15 +4741,20 @@ export default function Home() {
                             ) : (
                               <button
                                 type="button"
-                                disabled={setMembershipMutation.isPending}
-                                onClick={() => setMembershipMutation.mutate({
-                                  bandId: managementMembershipBandId,
-                                  userId: membership.userId,
-                                  role: isViceChair ? "member" : "admin",
-                                  status: "active",
-                                }, {
-                                  onSuccess: () => showToast(isViceChair ? "已解除副主席權限" : "已設為此 Band 副主席", "success"),
-                                })}
+                                disabled={workspacePendingKeys.has(`membership:${managementMembershipBandId}:${membership.userId}`)}
+                                onClick={() => {
+                                  const actionKey = `membership:${managementMembershipBandId}:${membership.userId}`;
+                                  if (!beginWorkspaceAction(actionKey)) return;
+                                  setMembershipMutation.mutate({
+                                    bandId: managementMembershipBandId,
+                                    userId: membership.userId,
+                                    role: isViceChair ? "member" : "admin",
+                                    status: "active",
+                                  }, {
+                                    onSuccess: () => showToast(isViceChair ? "已解除副主席權限" : "已設為此 Band 副主席", "success"),
+                                    onSettled: () => endWorkspaceAction(actionKey),
+                                  });
+                                }}
                                 className={`shrink-0 rounded-lg px-3 py-2 text-xs font-semibold transition-colors disabled:opacity-50 ${isViceChair ? "border border-gray-200 bg-white text-gray-700 hover:bg-gray-50" : "bg-amber-600 text-white hover:bg-amber-700"}`}
                               >
                                 {isViceChair ? "解除副主席" : "設為副主席"}
@@ -4874,7 +4932,7 @@ export default function Home() {
                     workspaces={workspacesQuery.data ?? []}
                     activeBandId={activeBandId}
                     onChange={handleWorkspaceChange}
-                    disabled={switchWorkspaceMutation.isPending}
+                    disabled={workspacePendingKeys.has(`switch:${activeBandId}`)}
                   />
                 )}
                 <span className="hidden min-w-0 max-w-48 md:inline-flex break-words rounded-full bg-amber-50 px-3 py-1.5 text-xs font-semibold leading-5 text-amber-800">
@@ -5861,14 +5919,14 @@ export default function Home() {
                             <span className="min-w-0 break-words text-sm leading-5 text-gray-700">{label}</span>
                             {(["vice_admin", "member"] as const).map(role => {
                               const enabled = role === "vice_admin" ? Boolean(row?.viceAdmin) : Boolean(row?.member);
-                              const pending = permissionPendingKey === `${role}:${key}`;
+                              const pending = permissionPendingKey.has(`${role}:${key}`);
                               return (
                                 <button
                                   key={role}
                                   type="button"
                                   role="switch"
                                   aria-checked={enabled}
-                                  disabled={pending || setPermissionMutation.isPending}
+                                  disabled={pending}
                                   onClick={() => toggle(role)}
                                   className={`flex min-h-9 items-center justify-between gap-1 rounded-lg border px-2 py-1.5 text-left text-[11px] font-semibold transition sm:min-w-28 sm:px-3 sm:text-xs ${enabled ? "border-amber-300 bg-amber-100 text-amber-950" : "border-gray-200 bg-gray-50 text-gray-500"} ${pending ? "opacity-60" : ""}`}
                                 >

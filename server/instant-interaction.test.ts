@@ -29,4 +29,22 @@ describe("instant interaction contract", () => {
     expect(homeSource).toContain(".modal-enter {\n          animation: none;");
     expect(homeSource).toContain("animation: none;\n        }\n      `}</style>");
   });
+
+  it("uses item-level guards for destructive actions and permission toggles", () => {
+    expect(homeSource).not.toContain("if (deleteMemberMutation.isPending) return");
+    expect(homeSource).not.toContain("if (!selectedEventId || deleteEventMutation.isPending) return");
+    expect(homeSource).toContain("deleteMemberInFlightRef.current.has(memberId)");
+    expect(homeSource).toContain("deleteEventInFlightRef.current.has(eventId)");
+    expect(homeSource).toContain("permissionPendingKey.has(`${role}:${key}`)");
+    expect(homeSource).not.toContain("pending || setPermissionMutation.isPending");
+  });
+
+  it("keeps workspace controls scoped to an action key", () => {
+    expect(homeSource).toContain('workspacePendingKeys.has("create")');
+    expect(homeSource).toContain("workspacePendingKeys.has(`rename:${selectedManagementBandId ?? \"none\"}`)");
+    expect(homeSource).toContain("workspacePendingKeys.has(`membership:${managementMembershipBandId}:${membership.userId}`)");
+    expect(homeSource).not.toContain("disabled={createWorkspaceMutation.isPending}");
+    expect(homeSource).not.toContain("disabled={deleteWorkspaceMutation.isPending}");
+    expect(homeSource).not.toContain("disabled={setMembershipMutation.isPending}");
+  });
 });

@@ -35,9 +35,10 @@ describe("zero-perceived-latency contracts", () => {
     expect(homeSource).not.toContain("localAttendance");
   });
 
-  it("guards heavy submissions only while a mutation is pending", () => {
+  it("guards submissions locally without locking unrelated items", () => {
     expect(homeSource).toContain("eventSubmissionInFlightRef.current");
-    expect(homeSource).toContain("deleteEventMutation.isPending");
+    expect(homeSource).toContain("deleteEventInFlightRef.current.has(eventId)");
+    expect(homeSource).not.toContain("deleteEventMutation.isPending");
   });
 
   it("queues background notifications and analytics out of core request path", () => {
