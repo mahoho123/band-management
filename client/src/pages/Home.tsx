@@ -1260,7 +1260,7 @@ export default function Home() {
 
   const handleOpenBandManagement = () => {
     setSelectedManagementBandId(activeBandId);
-    setMemberTargetBandId(activeBandId);
+    setMemberTargetBandId(null);
     setRenameBandName(workspacesQuery.data?.find(workspace => workspace.id === activeBandId)?.name ?? "");
     setShowBandManagement(true);
     void bandManagementQuery.refetch();
@@ -4268,7 +4268,7 @@ export default function Home() {
                       ))}
                     </select>
                     <select value={memberTargetBandId ?? ""} onChange={event => setMemberTargetBandId(event.target.value ? Number(event.target.value) : null)} className="rounded-lg border border-blue-200 bg-white px-2 py-2 text-sm">
-                      <option value="">選擇目標 Band</option>
+                      <option value="" disabled hidden>選擇目標 Band</option>
                       {(bandManagementQuery.data ?? []).filter(workspace => workspace.isActive === 1).map(workspace => (
                         <option key={workspace.id} value={workspace.id}>{workspace.name}</option>
                       ))}
