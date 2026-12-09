@@ -12,7 +12,7 @@ import { sendPushNotificationToAdmins } from "../_core/webpush";
 import { queueAttendanceNotification, AttendanceChange } from "../attendanceSideEffects";
 import { and, eq } from "drizzle-orm";
 import { bandMembers, bandEvents, bandSystemData, BandMember, BandEvent, BandHoliday } from "../../drizzle/schema";
-import { getFromCache, setInCache, deleteFromCache, clearCacheByPrefix, CACHE_KEYS } from "../cache";
+import { getFromCache, setInCache, deleteFromCache, clearCacheByPrefix, CACHE_KEYS, withInFlight } from "../cache";
 import {
   getBandMembers,
   getBandMemberById,
@@ -264,14 +264,24 @@ export const bandRouter = router({
     .query(async ({ input }) => {
       const band = await getBand(input.bandId);
       if (!band || band.isActive !== 1) return [];
-      const members = await getBandMembers(input.bandId);
-      return members.map(({ id, name, instrument, color, password }) => ({
-        id,
-        name,
-        instrument: instrument ?? null,
-        color,
-        hasPassword: !!password,
-      }));
+      type MemberPublic = { id: number; name: string; instrument: string | null; color: string; hasPassword: boolean };
+      const cacheKey = CACHE_KEYS.BAND_MEMBERS(input.bandId);
+      const cached = getFromCache<MemberPublic[]>(cacheKey);
+      if (cached) return cached;
+      return withInFlight(cacheKey, async () => {
+        const alreadyCached = getFromCache<MemberPublic[]>(cacheKey);
+        if (alreadyCached) return alreadyCached;
+        const members = await getBandMembers(input.bandId);
+        const shaped = members.map(({ id, name, instrument, color, password }) => ({
+          id,
+          name,
+          instrument: instrument ?? null,
+          color,
+          hasPassword: !!password,
+        }));
+        setInCache(cacheKey, shaped);
+        return shaped;
+      });
     }),
 
   getMembers: publicProcedure
@@ -283,19 +293,21 @@ export const bandRouter = router({
     if (cached) {
       return cached;
     }
-    const members = await getBandMembers(bandId);
-    // Strip sensitive/redundant fields: replace password with hasPassword flag, remove createdAt/updatedAt
-    const shaped = members.map(({ id, name, instrument, color, password }) => ({
-      id,
-      name,
-      instrument: instrument ?? null,
-      color,
-      hasPassword: !!password,
-    }));
-    if (shaped) {
+    return withInFlight(CACHE_KEYS.BAND_MEMBERS(bandId), async () => {
+      const alreadyCached = getFromCache<MemberPublic[]>(CACHE_KEYS.BAND_MEMBERS(bandId));
+      if (alreadyCached) return alreadyCached;
+      const members = await getBandMembers(bandId);
+      // Strip sensitive/redundant fields: replace password with hasPassword flag, remove createdAt/updatedAt
+      const shaped = members.map(({ id, name, instrument, color, password }) => ({
+        id,
+        name,
+        instrument: instrument ?? null,
+        color,
+        hasPassword: !!password,
+      }));
       setInCache(CACHE_KEYS.BAND_MEMBERS(bandId), shaped);
-    }
-    return shaped;
+      return shaped;
+    });
   }),
 
   addMember: publicProcedure
@@ -367,11 +379,15 @@ export const bandRouter = router({
     if (cached) {
       return cached;
     }
-    const events = await getBandEvents(bandId);
-    if (events) {
-      setInCache(CACHE_KEYS.BAND_EVENTS(bandId), events);
-    }
-    return events;
+    return withInFlight(CACHE_KEYS.BAND_EVENTS(bandId), async () => {
+      const alreadyCached = getFromCache<EventWithAttendance[]>(CACHE_KEYS.BAND_EVENTS(bandId));
+      if (alreadyCached) return alreadyCached;
+      const events = await getBandEvents(bandId);
+      if (events) {
+        setInCache(CACHE_KEYS.BAND_EVENTS(bandId), events);
+      }
+      return events;
+    });
   }),
 
   addEvent: publicProcedure

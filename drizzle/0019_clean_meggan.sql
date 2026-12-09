@@ -1,0 +1,1 @@
+CREATE INDEX `band_system_data_band_idx` ON `band_system_data` (`bandId`);

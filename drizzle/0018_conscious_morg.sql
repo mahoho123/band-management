@@ -1,0 +1,2 @@
+CREATE INDEX `band_memberships_user_status_idx` ON `band_memberships` (`userId`,`status`);--> statement-breakpoint
+CREATE INDEX `notifications_band_unread_created_at_idx` ON `band_notifications` (`bandId`,`isRead`,`createdAt`);

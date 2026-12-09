@@ -54,6 +54,7 @@ export const bandMemberships = mysqlTable("band_memberships", {
 }, (table) => ({
   bandUserIdx: uniqueIndex("band_memberships_band_user_idx").on(table.bandId, table.userId),
   userIdx: index("band_memberships_user_idx").on(table.userId),
+  userStatusIdx: index("band_memberships_user_status_idx").on(table.userId, table.status),
 }));
 
 export type BandMembership = typeof bandMemberships.$inferSelect;
@@ -143,7 +144,9 @@ export const bandSystemData = mysqlTable("band_system_data", {
   adminSubscription: text("adminSubscription"), // JSON string for admin's push subscription
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
-});
+}, (table) => ({
+  bandIdx: index("band_system_data_band_idx").on(table.bandId),
+}));
 
 export type BandSystemData = typeof bandSystemData.$inferSelect;
 export type InsertBandSystemData = typeof bandSystemData.$inferInsert;
@@ -168,6 +171,7 @@ export const bandNotifications = mysqlTable("band_notifications", {
   isReadIdx: index("notifications_is_read_idx").on(table.isRead),
   // Index for notification status lookup
   statusIdx: index("notifications_status_idx").on(table.status),
+  bandUnreadCreatedAtIdx: index("notifications_band_unread_created_at_idx").on(table.bandId, table.isRead, table.createdAt),
 }));
 
 export type BandNotification = typeof bandNotifications.$inferSelect;

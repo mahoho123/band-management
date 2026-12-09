@@ -12,6 +12,7 @@ import NodeCache from 'node-cache';
 
 // 創建緩存實例（5 分鐘 TTL）
 export const cache = new NodeCache({ stdTTL: 300, checkperiod: 60 });
+const inFlightRequests = new Map<string, Promise<unknown>>();
 
 // 緩存鍵定義
 export const CACHE_KEYS = {
@@ -101,6 +102,21 @@ export function withCache<T>(
     setInCache(key, result, ttl);
     return result;
   });
+}
+
+/**
+ * 合併同一 key 的並行 cache miss。第一個請求完成後，所有等待中的呼叫
+ * 共用同一個結果；錯誤會在 finally 後移除，下一次仍可正常重試。
+ */
+export function withInFlight<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const existing = inFlightRequests.get(key) as Promise<T> | undefined;
+  if (existing) return existing;
+
+  const request = fn().finally(() => {
+    inFlightRequests.delete(key);
+  });
+  inFlightRequests.set(key, request);
+  return request;
 }
 
 export default cache;

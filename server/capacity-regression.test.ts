@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { clearAllCache, getFromCache, setInCache } from "./cache";
+import { clearAllCache, getFromCache, setInCache, withInFlight } from "./cache";
 
 describe("capacity regression smoke benchmarks", () => {
   beforeEach(() => clearAllCache());
@@ -26,5 +26,19 @@ describe("capacity regression smoke benchmarks", () => {
     }));
 
     expect(performance.now() - start).toBeLessThan(100);
+  });
+
+  it("coalesces concurrent cache misses into one source request", async () => {
+    let sourceCalls = 0;
+    const source = () => withInFlight("capacity:coalesced", async () => {
+      sourceCalls += 1;
+      await new Promise(resolve => setTimeout(resolve, 5));
+      return { ready: true };
+    });
+
+    const results = await Promise.all(Array.from({ length: 200 }, source));
+
+    expect(sourceCalls).toBe(1);
+    expect(results.every(result => result.ready)).toBe(true);
   });
 });

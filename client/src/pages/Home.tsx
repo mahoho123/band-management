@@ -518,15 +518,23 @@ interface ToastState {
 // ============================================
 // MAIN APP COMPONENT
 // ============================================
-// Auto-refresh interval for real-time sync
-const AUTO_REFRESH_INTERVAL = 5000; // 5 seconds
-
 export default function Home() {
   // 啟用實時同步
   useRealtimeSync();
 
   const [, bandRouteParams] = useRoute("/band/:slug");
   const bandSlug = bandRouteParams?.slug;
+
+  // Keep the local session state above the data hooks so band-scoped queries can
+  // stay dormant until a user has actually signed in.
+  const [currentUser, setCurrentUser] = useState<CurrentUser | null>(() => {
+    try {
+      const saved = sessionStorage.getItem("bandCurrentUser");
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
 
   const [activeBandId, setActiveBandId] = useState<number>(() => {
     const saved = sessionStorage.getItem("bandActiveBandId");
@@ -557,6 +565,7 @@ export default function Home() {
   const [showNotificationCenter, setShowNotificationCenter] = useState(false);
   const [selectedManagementBandId, setSelectedManagementBandId] = useState<number | null>(null);
   const workspacesQuery = trpc.workspaces.list.useQuery(undefined, {
+    enabled: Boolean(currentUser),
     staleTime: 30_000,
     refetchOnWindowFocus: false,
   });
@@ -570,6 +579,7 @@ export default function Home() {
     staleTime: 10_000,
   });
   const unreadNotificationsQuery = trpc.band.getUnreadNotifications.useQuery(undefined, {
+    enabled: Boolean(currentUser),
     staleTime: 5_000,
     refetchInterval: 15_000,
     refetchOnWindowFocus: false,
@@ -585,18 +595,21 @@ export default function Home() {
     refetchOnMount: true,
   });
   const membersQuery = trpc.band.getMembers.useQuery(undefined, {
+    enabled: Boolean(currentUser),
     refetchInterval: 30000,
     staleTime: 30000,
     refetchOnWindowFocus: false,
     refetchOnMount: true,
   });
   const eventsQuery = trpc.band.getEvents.useQuery(undefined, {
+    enabled: Boolean(currentUser),
     refetchInterval: 30000,
     staleTime: 30000,
     refetchOnWindowFocus: false,
     refetchOnMount: true,
   });
   const holidaysQuery = trpc.band.getHolidays.useQuery(undefined, {
+    enabled: Boolean(currentUser),
     refetchInterval: 300000,
     staleTime: 300000,
     refetchOnWindowFocus: false,
@@ -1019,16 +1032,6 @@ export default function Home() {
   const updateViceAdminPasswordMutation =
     trpc.band.updateViceAdminPassword.useMutation();
 
-  // 從 localStorage 讀取已儲存的登入狀態
-  const [currentUser, setCurrentUser] = useState<CurrentUser | null>(() => {
-    try {
-      const saved = sessionStorage.getItem("bandCurrentUser");
-      return saved ? JSON.parse(saved) : null;
-    } catch {
-      return null;
-    }
-  });
-
   const [currentDate, setCurrentDate] = useState(new Date());
   const [currentView, setCurrentView] = useState<
     "calendar" | "list" | "members"
@@ -1361,6 +1364,7 @@ export default function Home() {
   };
 
   const handleAcknowledgeNotification = (id: number) => {
+    if (acknowledgeNotificationMutation.isPending) return;
     const deviceId = localStorage.getItem("bandDeviceId") || (() => {
       const generated = typeof crypto !== "undefined" && "randomUUID" in crypto
         ? crypto.randomUUID()
@@ -1368,10 +1372,7 @@ export default function Home() {
       localStorage.setItem("bandDeviceId", generated);
       return generated;
     })();
-    acknowledgeNotificationMutation.mutate(
-      { id, deviceId },
-      { onSuccess: () => void unreadNotificationsQuery.refetch() },
-    );
+    acknowledgeNotificationMutation.mutate({ id, deviceId });
   };
 
   const prefetchViewData = useCallback(
@@ -1406,11 +1407,6 @@ export default function Home() {
     setSelectedDates(new Set());
   };
 
-  // Initialize on mount
-  useEffect(() => {
-    systemDataQuery.refetch();
-  }, []);
-
   // Handle system data changes
   useEffect(() => {
     if (systemDataQuery.isLoading) {
@@ -1436,20 +1432,12 @@ export default function Home() {
   // 注意：移除了自動回到今日的邏輯，讓用戶可以自由瀏覽其他月份
   // 事件完成狀態由 eventsQuery 的 isCompleted 字段判斷，不需要定期更新 currentDate
 
-  // Auto-refresh for real-time synchronization
-  useEffect(() => {
-    const interval = setInterval(() => {
-      eventsQuery.refetch();
-      membersQuery.refetch();
-    }, AUTO_REFRESH_INTERVAL);
-    return () => clearInterval(interval);
-  }, [eventsQuery, membersQuery]);
-
   // ============================================
   // SETUP
   // ============================================
   const handleSetup = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (initSystemMutation.isPending || addMemberMutation.isPending || addHolidayMutation.isPending) return;
     // Use default password 'admin' instead of user input
     const adminPassword = "admin";
 
@@ -1494,6 +1482,7 @@ export default function Home() {
   // ============================================
   const handleAdminLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (verifyAdminPasswordMutation.isPending) return;
     verifyAdminPasswordMutation.mutate(
       { password: adminLoginPassword },
       {
@@ -1508,7 +1497,6 @@ export default function Home() {
             sessionStorage.setItem("bandCurrentUser", JSON.stringify(user));
             setActiveBandId(1);
             sessionStorage.setItem("bandActiveBandId", "1");
-            void workspacesQuery.refetch();
             setShowLoginModal(false);
             setAdminLoginPassword("");
             setAutoEnableNotifications(false);
@@ -1569,6 +1557,7 @@ export default function Home() {
 
   const handleMemberLoginSubmit = () => {
     if (!memberLoginState) return;
+    if (setMemberPasswordMutation.isPending || verifyMemberPasswordMutation.isPending) return;
     const {
       memberId,
       memberName,
@@ -1638,6 +1627,7 @@ export default function Home() {
 
   const handleViceAdminLogin = (e: React.FormEvent) => {
     e.preventDefault();
+    if (verifyViceAdminPasswordMutation.isPending) return;
     verifyViceAdminPasswordMutation.mutate(
       { password: viceAdminLoginPassword },
       {

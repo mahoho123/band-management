@@ -45,37 +45,58 @@ export function useRealtimeSync() {
 
   useEffect(() => {
     const socket = getSocket();
+    const pendingInvalidations = new Set<"events" | "members" | "loginMembers" | "holidays" | "system">();
+    let flushTimer: ReturnType<typeof setTimeout> | null = null;
+    const queryKeys = {
+      events: [['band', 'getEvents']],
+      members: [['band', 'getMembers']],
+      loginMembers: [['band', 'getLoginMembers']],
+      holidays: [['band', 'getHolidays']],
+      system: [['band', 'getSystemData']],
+    } as const;
+    const scheduleInvalidation = (key: keyof typeof queryKeys) => {
+      pendingInvalidations.add(key);
+      if (flushTimer) return;
+      flushTimer = setTimeout(() => {
+        const keys = Array.from(pendingInvalidations);
+        pendingInvalidations.clear();
+        flushTimer = null;
+        keys.forEach(name => {
+          void queryClient.invalidateQueries({ queryKey: queryKeys[name] as any });
+        });
+      }, 100);
+    };
 
     // 事件監聽器映射
     const eventHandlers = {
       'event:added': () => {
         console.log('[Realtime Sync] Event added, invalidating events query');
-        queryClient.invalidateQueries({ queryKey: [['band', 'getEvents']] });
+        scheduleInvalidation('events');
       },
       'event:updated': () => {
         console.log('[Realtime Sync] Event updated, invalidating events query');
-        queryClient.invalidateQueries({ queryKey: [['band', 'getEvents']] });
+        scheduleInvalidation('events');
       },
       'event:deleted': () => {
         console.log('[Realtime Sync] Event deleted, invalidating events query');
-        queryClient.invalidateQueries({ queryKey: [['band', 'getEvents']] });
+        scheduleInvalidation('events');
       },
       'member:added': () => {
         console.log('[Realtime Sync] Member added, invalidating members query');
-        queryClient.invalidateQueries({ queryKey: [['band', 'getMembers']] });
+        scheduleInvalidation('members');
       },
       'member:updated': () => {
         console.log('[Realtime Sync] Member updated, invalidating members query');
-        queryClient.invalidateQueries({ queryKey: [['band', 'getMembers']] });
+        scheduleInvalidation('members');
       },
       'member:transferred': () => {
         console.log('[Realtime Sync] Member transferred, refreshing login and member queries');
-        queryClient.invalidateQueries({ queryKey: [['band', 'getLoginMembers']] });
-        queryClient.invalidateQueries({ queryKey: [['band', 'getMembers']] });
+        scheduleInvalidation('loginMembers');
+        scheduleInvalidation('members');
       },
       'member:deleted': () => {
         console.log('[Realtime Sync] Member deleted, invalidating members query');
-        queryClient.invalidateQueries({ queryKey: [['band', 'getMembers']] });
+        scheduleInvalidation('members');
       },
       'attendance:changed': (data?: { eventId: number; memberId: number; status: string }) => {
         console.log('[Realtime Sync] Attendance changed', data);
@@ -99,17 +120,17 @@ export function useRealtimeSync() {
             }
           );
         } else {
-          // fallback: 完整 refetch（其他設備的更新）
-          queryClient.invalidateQueries({ queryKey: [['band', 'getEvents']] });
+          // fallback：完整 refetch（其他設備的更新）
+          scheduleInvalidation('events');
         }
       },
       'holiday:added': () => {
         console.log('[Realtime Sync] Holiday added, invalidating holidays query');
-        queryClient.invalidateQueries({ queryKey: [['band', 'getHolidays']] });
+        scheduleInvalidation('holidays');
       },
       'system:updated': () => {
         console.log('[Realtime Sync] System updated, invalidating system data query');
-        queryClient.invalidateQueries({ queryKey: [['band', 'getSystemData']] });
+        scheduleInvalidation('system');
       },
     };
 
@@ -120,6 +141,7 @@ export function useRealtimeSync() {
 
     // 清理函數：移除本次 effect 添加的監聽器，防止記憶體洩漏
     return () => {
+      if (flushTimer) clearTimeout(flushTimer);
       Object.entries(eventHandlers).forEach(([event, handler]) => {
         socket.off(event, handler as any);
       });

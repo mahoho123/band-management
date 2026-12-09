@@ -97,7 +97,13 @@ export async function getUserByOpenId(openId: string) {
 export async function getBandMembers(bandId = 1) {
   const db = await getDb();
   if (!db) return [];
-  return await db.select().from(bandMembers).where(eq(bandMembers.bandId, bandId));
+  return await db.select({
+    id: bandMembers.id,
+    name: bandMembers.name,
+    instrument: bandMembers.instrument,
+    color: bandMembers.color,
+    password: bandMembers.password,
+  }).from(bandMembers).where(eq(bandMembers.bandId, bandId));
 }
 
 export async function getBandMemberById(id: number) {
@@ -141,7 +147,11 @@ export async function getBandEvents(bandId = 1) {
   // 使用單一查詢取得所有活動及出席記錄，消除 N+1 查詢問題
   const [events, allAttendance] = await Promise.all([
     db.select().from(bandEvents).where(eq(bandEvents.bandId, bandId)),
-    db.select().from(bandAttendance).where(eq(bandAttendance.bandId, bandId)),
+    db.select({
+      eventId: bandAttendance.eventId,
+      memberId: bandAttendance.memberId,
+      status: bandAttendance.status,
+    }).from(bandAttendance).where(eq(bandAttendance.bandId, bandId)),
   ]);
   
   // 將出席記錄按 eventId 分組（使用字串 key 確保 JSON 序列化後一致）
