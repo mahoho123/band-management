@@ -52,7 +52,9 @@ export const workspaceRouter = router({
     const userId = ctx.localAdmin?.userId ?? ctx.user?.id;
     return userId
       ? ctx.localAdmin
-        ? listManagedBands(currentUserId({ id: userId }), true)
+        // 工作區切換器只列出啟用中的 Band；已停用 Band 仍由 manageList
+        // 提供給 Band 管理頁處理，避免畫面顯示一個必然被 switch 拒絕的選項。
+        ? listManagedBands(currentUserId({ id: userId }), true, true)
         : listAccessibleBands(currentUserId({ id: userId }))
       : [];
   }),
