@@ -57,7 +57,7 @@ export function useRealtimeSync(activeBandId?: number) {
 
   useEffect(() => {
     const socket = getSocket();
-    const pendingInvalidations = new Set<"events" | "members" | "loginMembers" | "holidays" | "system">();
+    const pendingInvalidations = new Set<"events" | "members" | "loginMembers" | "holidays" | "system" | "permissions" | "permissionSettings">();
     let flushTimer: ReturnType<typeof setTimeout> | null = null;
     const queryKeys = {
       events: [['band', 'getEvents']],
@@ -65,6 +65,8 @@ export function useRealtimeSync(activeBandId?: number) {
       loginMembers: [['band', 'getLoginMembers']],
       holidays: [['band', 'getHolidays']],
       system: [['band', 'getSystemData']],
+      permissions: [['workspaces', 'myPermissions']],
+      permissionSettings: [['workspaces', 'permissions']],
     } as const;
     const scheduleInvalidation = (key: keyof typeof queryKeys) => {
       pendingInvalidations.add(key);
@@ -160,6 +162,12 @@ export function useRealtimeSync(activeBandId?: number) {
         if (!isRelevantBandEvent(data)) return;
         console.log('[Realtime Sync] System updated, invalidating system data query');
         scheduleInvalidation('system');
+      },
+      'permission:updated': (data?: BandRealtimePayload) => {
+        if (!isRelevantBandEvent(data)) return;
+        console.log('[Realtime Sync] Permission updated, refreshing permission queries');
+        scheduleInvalidation('permissions');
+        void queryClient.invalidateQueries({ queryKey: queryKeys.permissionSettings as any });
       },
     };
 

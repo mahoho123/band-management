@@ -159,7 +159,14 @@ export const workspaceRouter = router({
       await requireGlobalChairman(ctx);
       await requireBandManager(ctx, input.bandId);
       const permissionKey = input.permissionKey as PermissionKey;
-      return setBandRolePermission(input.bandId, input.role as PermissionRole, permissionKey, input.enabled);
+      const result = await setBandRolePermission(input.bandId, input.role as PermissionRole, permissionKey, input.enabled);
+      getIO()?.sockets.emit("permission:updated", {
+        bandId: input.bandId,
+        role: input.role,
+        permissionKey,
+        enabled: input.enabled,
+      });
+      return result;
     }),
 
   setMembership: publicProcedure

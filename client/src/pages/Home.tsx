@@ -619,6 +619,8 @@ export default function Home() {
     { bandId: activeBandId },
     {
       enabled: Boolean(currentUser) && bandScopedQueriesReady,
+      refetchInterval: 7000,
+      refetchIntervalInBackground: true,
       staleTime: 0,
       refetchOnWindowFocus: true,
       refetchOnMount: true,
@@ -628,6 +630,8 @@ export default function Home() {
     { bandId: activeBandId },
     {
       enabled: currentUser?.role === "admin" && bandScopedQueriesReady,
+      refetchInterval: 7000,
+      refetchIntervalInBackground: true,
       staleTime: 0,
       refetchOnWindowFocus: true,
       refetchOnMount: true,
@@ -1334,6 +1338,32 @@ export default function Home() {
     // 保留現有畫面在 permission query 尚未完成時的行為；真正安全性由後端 guard 負責。
     return currentUser?.role === "admin" || myPermissionsQuery.data?.[permissionKey as keyof typeof myPermissionsQuery.data] !== false;
   }, [currentUser?.role, myPermissionsQuery.data]);
+
+  useEffect(() => {
+    if (!currentUser) return;
+    const refreshPermissions = () => {
+      if (document.visibilityState === "visible") void myPermissionsQuery.refetch();
+    };
+    document.addEventListener("visibilitychange", refreshPermissions);
+    window.addEventListener("focus", refreshPermissions);
+    return () => {
+      document.removeEventListener("visibilitychange", refreshPermissions);
+      window.removeEventListener("focus", refreshPermissions);
+    };
+  }, [currentUser, myPermissionsQuery.refetch]);
+
+  useEffect(() => {
+    if (!currentUser || currentUser.role === "admin" || !myPermissionsQuery.data) return;
+    const allowedViews: Array<typeof currentView> = [
+      ...(hasPermission("calendar.view") ? ["calendar" as const] : []),
+      ...(hasPermission("events.view") ? ["list" as const] : []),
+      ...(hasPermission("members.view") ? ["members" as const] : []),
+    ];
+    if (!allowedViews.includes(currentView) && allowedViews.length > 0) {
+      setCurrentView(allowedViews[0]);
+      showToast("權限已變更，已返回可用頁面", "info");
+    }
+  }, [currentUser, currentView, hasPermission, myPermissionsQuery.data, showToast]);
 
   useEffect(() => {
     const available = workspacesQuery.data ?? [];
@@ -5733,7 +5763,7 @@ export default function Home() {
                           });
                         };
                         return (
-                          <div key={key} className="grid min-w-0 grid-cols-1 gap-2 px-3 py-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center sm:gap-4">
+                          <div key={key} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 px-3 py-2 sm:gap-4">
                             <span className="min-w-0 break-words text-sm leading-5 text-gray-700">{label}</span>
                             {(["vice_admin", "member"] as const).map(role => {
                               const enabled = role === "vice_admin" ? Boolean(row?.viceAdmin) : Boolean(row?.member);
@@ -5746,7 +5776,7 @@ export default function Home() {
                                   aria-checked={enabled}
                                   disabled={pending || setPermissionMutation.isPending}
                                   onClick={() => toggle(role)}
-                                  className={`flex min-h-10 items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-xs font-semibold transition sm:min-w-28 ${enabled ? "border-amber-300 bg-amber-100 text-amber-950" : "border-gray-200 bg-gray-50 text-gray-500"} ${pending ? "opacity-60" : ""}`}
+                                  className={`flex min-h-9 items-center justify-between gap-1 rounded-lg border px-2 py-1.5 text-left text-[11px] font-semibold transition sm:min-w-28 sm:px-3 sm:text-xs ${enabled ? "border-amber-300 bg-amber-100 text-amber-950" : "border-gray-200 bg-gray-50 text-gray-500"} ${pending ? "opacity-60" : ""}`}
                                 >
                                   <span>{role === "vice_admin" ? "副主席" : "成員"}</span>
                                   <span aria-hidden="true" className={`inline-flex h-5 w-9 items-center rounded-full p-0.5 ${enabled ? "bg-amber-500" : "bg-gray-300"}`}>
