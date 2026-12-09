@@ -2374,6 +2374,9 @@ export default function Home() {
       });
   };
 
+  const getBandWebUrl = (slug: string) =>
+    `${window.location.origin}/band/${encodeURIComponent(slug)}`;
+
   // ============================================
   // CALENDAR RENDERING
   // ============================================
@@ -4167,28 +4170,51 @@ export default function Home() {
               <div className="rounded-xl border border-gray-200 bg-white p-3">
                 <h4 className="font-semibold text-gray-800 mb-2">我的 Band</h4>
                 <div className="space-y-2">
-                  {(bandManagementQuery.data ?? []).map(workspace => (
-                    <button
-                      type="button"
-                      key={workspace.id}
-                      onClick={() => {
-                        setSelectedManagementBandId(workspace.id);
-                        setRenameBandName(workspace.name);
-                        setRenameBandSlug(workspace.slug);
-                      }}
-                      className={`w-full text-left rounded-lg border px-3 py-2 transition-all ${selectedManagementBandId === workspace.id ? "border-amber-400 bg-amber-50" : "border-gray-200 hover:border-amber-200"}`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-medium text-gray-800 truncate">{workspace.name}</span>
-                        <span className={`text-[11px] rounded-full px-2 py-0.5 ${workspace.isActive === 1 ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"}`}>
-                          {workspace.isActive === 1 ? "使用中" : "已停用"}
-                        </span>
+                  {(bandManagementQuery.data ?? []).map(workspace => {
+                    const bandUrl = getBandWebUrl(workspace.slug);
+                    return (
+                      <div
+                        key={workspace.id}
+                        className={`rounded-lg border px-3 py-2 transition-all ${selectedManagementBandId === workspace.id ? "border-amber-400 bg-amber-50" : "border-gray-200"}`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedManagementBandId(workspace.id);
+                            setRenameBandName(workspace.name);
+                            setRenameBandSlug(workspace.slug);
+                          }}
+                          className="w-full min-w-0 text-left hover:text-amber-800"
+                        >
+                          <div className="flex min-w-0 items-center justify-between gap-2">
+                            <span className="min-w-0 truncate font-medium text-gray-800">{workspace.name}</span>
+                            <span className={`shrink-0 text-[11px] rounded-full px-2 py-0.5 ${workspace.isActive === 1 ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"}`}>
+                              {workspace.isActive === 1 ? "使用中" : "已停用"}
+                            </span>
+                          </div>
+                          <span className="block min-w-0 break-all text-xs leading-5 text-gray-500">
+                            {workspace.role === "owner" ? "主管" : "副主席"} · {workspace.slug}
+                          </span>
+                        </button>
+                        <div className="mt-2 flex flex-wrap gap-2 border-t border-gray-100 pt-2">
+                          <button
+                            type="button"
+                            onClick={() => handleCopyToClipboard(bandUrl)}
+                            className="rounded-md border border-amber-200 bg-white px-2 py-1 text-xs font-medium text-amber-800 hover:bg-amber-50"
+                          >
+                            複製網址
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => window.open(bandUrl, "_blank", "noopener,noreferrer")}
+                            className="rounded-md border border-gray-200 bg-white px-2 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50"
+                          >
+                            開啟 Band 網頁
+                          </button>
+                        </div>
                       </div>
-                      <span className="block min-w-0 break-all text-xs leading-5 text-gray-500">
-                        {workspace.role === "owner" ? "主管" : "副主席"} · {workspace.slug}
-                      </span>
-                    </button>
-                  ))}
+                    );
+                  })}
                   {(bandManagementQuery.data ?? []).length === 0 && <p className="text-sm text-gray-500 py-4 text-center">尚未載入 Band</p>}
                 </div>
               </div>
