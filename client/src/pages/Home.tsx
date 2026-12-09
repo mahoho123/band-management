@@ -4214,8 +4214,7 @@ export default function Home() {
                         </span>
                       </div>
                       <span className="text-xs text-gray-500">
-                        {workspace.role === "owner" ? "主管" : "副主席"}
-                        {workspace.id === activeBandId && <> · {workspace.slug}</>}
+                        {workspace.role === "owner" ? "主管" : "副主席"} · {workspace.slug}
                       </span>
                     </button>
                   ))}
