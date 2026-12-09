@@ -1053,6 +1053,41 @@ export default function Home() {
     "calendar" | "list" | "members"
   >("calendar");
   useEffect(() => {
+    // Every view switch starts with navigation visible.
+    setIsMobileNavVisible(true);
+    mobileNavLastScrollYRef.current = window.scrollY;
+  }, [currentView]);
+  useEffect(() => {
+    let frame = 0;
+    const handleScroll = () => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        const scrollTop = window.scrollY;
+        const lastScrollTop = mobileNavLastScrollYRef.current;
+        const scrollHeight = document.documentElement.scrollHeight;
+        const viewportHeight = window.innerHeight;
+        const atTop = scrollTop <= 10;
+        const atBottom = scrollTop + viewportHeight >= scrollHeight - 20;
+        const movedDownEnough = scrollTop - lastScrollTop > 8 && scrollTop > 20;
+        const movedUpEnough = lastScrollTop - scrollTop > 8;
+
+        if (atTop || atBottom || movedUpEnough) {
+          setIsMobileNavVisible(true);
+        } else if (movedDownEnough) {
+          setIsMobileNavVisible(false);
+        }
+        mobileNavLastScrollYRef.current = scrollTop;
+      });
+    };
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+      if (frame) window.cancelAnimationFrame(frame);
+    };
+  }, []);
+  useEffect(() => {
     // Route, workspace, or view changes must not leave a floating layer over the new view.
     closeNavigationOverlays();
   }, [activeBandId, bandSlug, currentView]);
@@ -1175,6 +1210,8 @@ export default function Home() {
   const [showPushNotificationSettings, setShowPushNotificationSettings] =
     useState(false);
   const [showMobileMore, setShowMobileMore] = useState(false);
+  const [isMobileNavVisible, setIsMobileNavVisible] = useState(true);
+  const mobileNavLastScrollYRef = useRef(0);
   const [autoEnableNotifications, setAutoEnableNotifications] = useState(false);
   const [whatsAppMessage, setWhatsAppMessage] = useState("");
   const [whatsAppMode, setWhatsAppMode] = useState<
@@ -4485,7 +4522,7 @@ export default function Home() {
 
       {/* Main Content: never render Band data until a user is authenticated. */}
       {currentUser && (
-      <div className="responsive-page-shell responsive-surface" data-mobile-nav="true">
+      <div className="responsive-page-shell responsive-surface" data-mobile-nav="true" style={{ paddingBottom: "80px" }}>
         {/* Header */}
         <div className="glass-panel rounded-lg sm:rounded-xl md:rounded-2xl p-3 sm:p-4 md:p-5 shadow-lg mb-3 sm:mb-4 md:mb-6">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4">
@@ -5315,7 +5352,7 @@ export default function Home() {
         <>
           <nav
             aria-label="手機主導航"
-            className="fixed inset-x-0 bottom-0 z-[950] grid grid-cols-4 gap-1 border-t border-amber-200 bg-[#fffaf0]/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 shadow-[0_-8px_24px_rgba(91,65,32,0.12)] backdrop-blur md:hidden"
+            className={`fixed inset-x-0 bottom-0 z-[950] grid grid-cols-4 gap-1 border-t border-amber-200 bg-[#fffaf0]/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 shadow-[0_-8px_24px_rgba(91,65,32,0.12)] backdrop-blur transition-[transform,opacity] duration-[250ms] ease-in-out will-change-transform md:hidden ${isMobileNavVisible ? "translate-y-0 opacity-100" : "translate-y-full opacity-0 pointer-events-none"}`}
           >
             <button
               type="button"
