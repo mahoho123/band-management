@@ -1451,7 +1451,7 @@ export default function Home() {
         setShowLoginModal(false);
       }
     }
-  }, [systemDataQuery.data, systemDataQuery.isLoading]);
+  }, [currentUser, systemDataQuery.data, systemDataQuery.isLoading]);
 
   // 注意：移除了自動回到今日的邏輯，讓用戶可以自由瀏覽其他月份
   // 事件完成狀態由 eventsQuery 的 isCompleted 字段判斷，不需要定期更新 currentDate
@@ -1489,7 +1489,7 @@ export default function Home() {
         "設定完成！主管密碼已設定為 admin，香港假期已自動載入（2026年起）",
         "success"
       );
-      setShowLoginModal(false); // Allow viewing without login
+      setShowLoginModal(true);
       setLoginTab("admin");
 
       // Refetch data
@@ -1683,7 +1683,7 @@ export default function Home() {
     setCurrentUser(null);
     sessionStorage.removeItem("bandCurrentUser");
     showToast("已登出", "info");
-    setShowLoginModal(false); // Allow viewing without login
+    setShowLoginModal(true);
   };
 
   // ============================================
@@ -1716,7 +1716,7 @@ export default function Home() {
           setSelectedRegColor("blue");
           setShowRegisterModal(false);
           showToast(`${regName} 已註冊！`, "success");
-          setShowLoginModal(false); // Allow viewing without login
+          setShowLoginModal(true);
           setLoginTab("member");
         },
       }
@@ -2218,7 +2218,7 @@ export default function Home() {
           if (currentUser?.id === memberId) {
             setCurrentUser(null);
             sessionStorage.removeItem("bandCurrentUser");
-            setShowLoginModal(false); // Allow viewing without login
+            setShowLoginModal(true);
           }
           showToast("成員已刪除", "success");
         },
@@ -3123,7 +3123,7 @@ export default function Home() {
       )}
 
       {/* Event Modal */}
-      {showEventModal && (
+      {showEventModal && currentUser && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[900] p-2 sm:p-4 overflow-y-auto">
           <div className="glass-panel rounded-xl sm:rounded-2xl w-full max-w-xs sm:max-w-sm md:max-w-2xl lg:max-w-3xl p-3 sm:p-4 md:p-6 modal-enter shadow-2xl my-2 sm:my-4 md:my-8 max-h-[90vh] overflow-y-auto">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3 sm:mb-5">
@@ -4059,7 +4059,7 @@ export default function Home() {
       )}
 
       {/* WhatsApp Notification Modal */}
-      {showWhatsAppModal && (
+      {showWhatsAppModal && currentUser && (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[1000] p-2 sm:p-4 backdrop-blur-sm overflow-y-auto">
           <div className="glass-panel rounded-xl sm:rounded-2xl w-full max-w-sm sm:max-w-2xl p-4 sm:p-6 modal-enter shadow-2xl my-4 sm:my-8">
             <div className="flex items-center justify-between mb-4 sm:mb-5">
@@ -4329,7 +4329,7 @@ export default function Home() {
       )}
 
       {/* Push Notification Settings Modal */}
-      {showPushNotificationSettings && (
+      {showPushNotificationSettings && currentUser && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[900] p-2 sm:p-4 backdrop-blur-sm overflow-y-auto">
           <div className="glass-panel rounded-xl sm:rounded-2xl w-full max-w-xs sm:max-w-sm md:max-w-2xl lg:max-w-3xl p-3 sm:p-4 md:p-6 modal-enter shadow-2xl my-2 sm:my-4 md:my-8 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-4 sm:mb-5">
@@ -4393,7 +4393,7 @@ export default function Home() {
       )}
 
       {/* WhatsApp Guide Modal */}
-      {showWhatsAppGuide && (
+      {showWhatsAppGuide && currentUser && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[900] p-2 sm:p-4 backdrop-blur-sm overflow-y-auto">
           <div className="glass-panel rounded-xl sm:rounded-2xl w-full max-w-xs sm:max-w-sm md:max-w-2xl lg:max-w-3xl p-3 sm:p-4 md:p-6 modal-enter shadow-2xl my-2 sm:my-4 md:my-8 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-4 sm:mb-5">
@@ -4483,7 +4483,8 @@ export default function Home() {
         </div>
       )}
 
-      {/* Main Content */}
+      {/* Main Content: never render Band data until a user is authenticated. */}
+      {currentUser && (
       <div className="responsive-page-shell responsive-surface" data-mobile-nav="true">
         {/* Header */}
         <div className="glass-panel rounded-lg sm:rounded-xl md:rounded-2xl p-3 sm:p-4 md:p-5 shadow-lg mb-3 sm:mb-4 md:mb-6">
@@ -5308,6 +5309,7 @@ export default function Home() {
           </div>
         )}
       </div>
+      )}
 
       {currentUser && (
         <>
@@ -5472,7 +5474,7 @@ export default function Home() {
       )}
 
       {/* Reset Password Modal */}
-      {resetPasswordState && (
+      {resetPasswordState && currentUser && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[900] p-2 sm:p-4 backdrop-blur-sm overflow-y-auto">
           <div className="glass-panel rounded-xl sm:rounded-2xl w-full max-w-xs sm:max-w-sm md:max-w-md p-3 sm:p-4 md:p-6 modal-enter shadow-2xl my-2 sm:my-4 mx-auto max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-4">
