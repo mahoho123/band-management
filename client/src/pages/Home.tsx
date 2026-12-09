@@ -14,6 +14,7 @@ import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import { AdminPushSubscription } from "@/components/AdminPushSubscription";
 import PWAInstallPrompt from "@/components/PWAInstallPrompt";
 import { BandWorkspaceSwitcher } from "@/components/BandWorkspaceSwitcher";
+import { CustomPopoverDropdown } from "@/components/CustomPopoverDropdown";
 
 
 import { trpc } from "@/lib/trpc";
@@ -3200,18 +3201,17 @@ export default function Home() {
                     <label className="block text-base sm:text-lg font-medium text-gray-700 mb-2">
                       類型
                     </label>
-                    <select
+                    <CustomPopoverDropdown
                       value={eventType}
-                      onChange={e =>
-                        setEventType(e.target.value as BandEvent["type"])
-                      }
-                      className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-amber-400 outline-none text-base sm:text-lg"
-                    >
-                      <option value="rehearsal">🎸 排練</option>
-                      <option value="performance">🎤 演出</option>
-                      <option value="meeting">📋 會議</option>
-                      <option value="other">📌 其他</option>
-                    </select>
+                      onValueChange={value => setEventType(value as BandEvent["type"])}
+                      options={[
+                        { value: "rehearsal", label: "🎸 排練" },
+                        { value: "performance", label: "🎤 演出" },
+                        { value: "meeting", label: "📋 會議" },
+                        { value: "other", label: "📌 其他" },
+                      ]}
+                      buttonClassName="w-full px-4 py-3 text-base sm:text-lg"
+                    />
                   </div>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
@@ -3224,18 +3224,12 @@ export default function Home() {
                         <label className="text-xs text-gray-500 mb-0.5">
                           時
                         </label>
-                        <select
+                        <CustomPopoverDropdown
                           value={startHour}
-                          onChange={e => setStartHour(e.target.value)}
-                          className="time-select w-14 sm:w-16 text-sm sm:text-base"
-                        >
-                          <option value="">--</option>
-                          {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(h => (
-                            <option key={h} value={h}>
-                              {String(h).padStart(2, "0")}
-                            </option>
-                          ))}
-                        </select>
+                          onValueChange={setStartHour}
+                          options={[{ value: "", label: "--" }, ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(h => ({ value: String(h), label: String(h).padStart(2, "0") }))]}
+                          buttonClassName="time-select w-14 sm:w-16 px-2 text-sm sm:text-base"
+                        />
                       </div>
                       <span className="text-gray-400 pt-3 sm:pt-5 text-sm sm:text-lg flex-shrink-0">
                         :
@@ -3244,33 +3238,23 @@ export default function Home() {
                         <label className="text-xs sm:text-sm text-gray-500 mb-0.5">
                           分
                         </label>
-                        <select
+                        <CustomPopoverDropdown
                           value={startMinute}
-                          onChange={e => setStartMinute(e.target.value)}
-                          className="time-select w-14 sm:w-16 text-sm sm:text-base"
-                        >
-                          <option value="">--</option>
-                          {minuteOptions.map(m => (
-                            <option key={m} value={m}>
-                              {m}
-                            </option>
-                          ))}
-                        </select>
+                          onValueChange={setStartMinute}
+                          options={[{ value: "", label: "--" }, ...minuteOptions.map(m => ({ value: m, label: m }))]}
+                          buttonClassName="time-select w-14 sm:w-16 px-2 text-sm sm:text-base"
+                        />
                       </div>
                       <div className="flex flex-col items-center flex-shrink-0">
                         <label className="text-xs sm:text-sm text-gray-500 mb-0.5">
                           時段
                         </label>
-                        <select
+                        <CustomPopoverDropdown
                           value={startAmpm}
-                          onChange={e => setStartAmpm(e.target.value)}
-                          className="time-select w-16 sm:w-20 bg-amber-50 font-medium text-sm sm:text-base"
-                        >
-                          <option value="pending">待定</option>
-                          <option value="上午">上午</option>
-                          <option value="下午">下午</option>
-                          <option value="晚上">晚上</option>
-                        </select>
+                          onValueChange={setStartAmpm}
+                          options={[{ value: "pending", label: "待定" }, { value: "上午", label: "上午" }, { value: "下午", label: "下午" }, { value: "晚上", label: "晚上" }]}
+                          buttonClassName="time-select w-16 sm:w-20 bg-amber-50 font-medium text-sm sm:text-base"
+                        />
                       </div>
                     </div>
                   </div>
@@ -3283,18 +3267,12 @@ export default function Home() {
                         <label className="text-xs text-gray-500 mb-0.5">
                           時
                         </label>
-                        <select
+                        <CustomPopoverDropdown
                           value={endHour}
-                          onChange={e => setEndHour(e.target.value)}
-                          className="time-select w-14 sm:w-16 text-sm sm:text-base"
-                        >
-                          <option value="">--</option>
-                          {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(h => (
-                            <option key={h} value={h}>
-                              {String(h).padStart(2, "0")}
-                            </option>
-                          ))}
-                        </select>
+                          onValueChange={setEndHour}
+                          options={[{ value: "", label: "--" }, ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(h => ({ value: String(h), label: String(h).padStart(2, "0") }))]}
+                          buttonClassName="time-select w-14 sm:w-16 px-2 text-sm sm:text-base"
+                        />
                       </div>
                       <span className="text-gray-400 pt-3 sm:pt-5 text-sm sm:text-lg flex-shrink-0">
                         :
@@ -3303,33 +3281,23 @@ export default function Home() {
                         <label className="text-xs sm:text-sm text-gray-500 mb-0.5">
                           分
                         </label>
-                        <select
+                        <CustomPopoverDropdown
                           value={endMinute}
-                          onChange={e => setEndMinute(e.target.value)}
-                          className="time-select w-14 sm:w-16 text-sm sm:text-base"
-                        >
-                          <option value="">--</option>
-                          {minuteOptions.map(m => (
-                            <option key={m} value={m}>
-                              {m}
-                            </option>
-                          ))}
-                        </select>
+                          onValueChange={setEndMinute}
+                          options={[{ value: "", label: "--" }, ...minuteOptions.map(m => ({ value: m, label: m }))]}
+                          buttonClassName="time-select w-14 sm:w-16 px-2 text-sm sm:text-base"
+                        />
                       </div>
                       <div className="flex flex-col items-center flex-shrink-0">
                         <label className="text-xs sm:text-sm text-gray-500 mb-0.5">
                           時段
                         </label>
-                        <select
+                        <CustomPopoverDropdown
                           value={endAmpm}
-                          onChange={e => setEndAmpm(e.target.value)}
-                          className="time-select w-16 sm:w-20 bg-amber-50 font-medium text-sm sm:text-base"
-                        >
-                          <option value="pending">待定</option>
-                          <option value="上午">上午</option>
-                          <option value="下午">下午</option>
-                          <option value="晚上">晚上</option>
-                        </select>
+                          onValueChange={setEndAmpm}
+                          options={[{ value: "pending", label: "待定" }, { value: "上午", label: "上午" }, { value: "下午", label: "下午" }, { value: "晚上", label: "晚上" }]}
+                          buttonClassName="time-select w-16 sm:w-20 bg-amber-50 font-medium text-sm sm:text-base"
+                        />
                       </div>
                     </div>
                   </div>
@@ -4259,18 +4227,30 @@ export default function Home() {
                   <h4 className="font-semibold text-blue-900 mb-1">設定會員所屬 Band</h4>
                   <p className="text-xs text-blue-700 mb-2">直接選擇現有會員及目標 Band，完成後按套用。</p>
                   <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2">
-                    <select value={selectedBandMemberId ?? ""} onChange={event => setSelectedBandMemberId(event.target.value ? Number(event.target.value) : null)} className="rounded-lg border border-blue-200 bg-white px-2 py-2 text-sm">
-                      <option value="" disabled hidden>選擇會員</option>
-                      {(memberDirectoryQuery.data ?? []).map(member => (
-                        <option key={`${member.id}-${member.bandId}`} value={member.id}>{member.name}（{member.bandName}）</option>
-                      ))}
-                    </select>
-                    <select value={memberTargetBandId ?? ""} onChange={event => setMemberTargetBandId(event.target.value ? Number(event.target.value) : null)} className="rounded-lg border border-blue-200 bg-white px-2 py-2 text-sm">
-                      <option value="" disabled hidden>選擇目標 Band</option>
-                      {(bandManagementQuery.data ?? []).filter(workspace => workspace.isActive === 1).map(workspace => (
-                        <option key={workspace.id} value={workspace.id}>{workspace.name}</option>
-                      ))}
-                    </select>
+                    <CustomPopoverDropdown
+                      ariaLabel="選擇會員"
+                      value={selectedBandMemberId ? String(selectedBandMemberId) : ""}
+                      onValueChange={value => setSelectedBandMemberId(value ? Number(value) : null)}
+                      placeholder="選擇會員"
+                      searchable
+                      searchPlaceholder="搜尋會員…"
+                      options={(memberDirectoryQuery.data ?? []).map(member => ({
+                        value: String(member.id),
+                        label: `${member.name}（${member.bandName}）`,
+                      }))}
+                      buttonClassName="border-blue-200 bg-white"
+                    />
+                    <CustomPopoverDropdown
+                      ariaLabel="選擇目標 Band"
+                      value={memberTargetBandId ? String(memberTargetBandId) : ""}
+                      onValueChange={value => setMemberTargetBandId(value ? Number(value) : null)}
+                      placeholder="選擇目標 Band"
+                      options={(bandManagementQuery.data ?? []).filter(workspace => workspace.isActive === 1).map(workspace => ({
+                        value: String(workspace.id),
+                        label: workspace.name,
+                      }))}
+                      buttonClassName="border-blue-200 bg-white"
+                    />
                     <button type="submit" disabled={!selectedBandMemberId || !memberTargetBandId || moveMemberMutation.isPending} className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">套用</button>
                   </div>
                   {(memberDirectoryQuery.data ?? []).length === 0 && <p className="mt-2 text-xs text-blue-700">目前沒有可管理的會員。</p>}
