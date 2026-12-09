@@ -1356,6 +1356,8 @@ export default function Home() {
       {
         onSuccess: () => {
           setSelectedBandMemberId(null);
+          setMemberTargetBandId(null);
+          setShowBandManagement(false);
           showToast("會員所屬 Band 已更新", "success");
         },
         onError: error => showToast(error.message || "更新會員 Band 失敗", "error"),
