@@ -17,13 +17,18 @@ interface DropdownPos {
   left: number;
 }
 
-function getDropdownPos(btnEl: HTMLButtonElement, dropW: number): DropdownPos {
+function getDropdownPos(btnEl: HTMLButtonElement, dropW: number, dropH: number): DropdownPos {
   const r = btnEl.getBoundingClientRect();
   const vw = Math.max(window.innerWidth, 1);
+  const vh = Math.max(window.innerHeight, 1);
   const availableWidth = Math.max(vw - 16, 1);
   const effectiveWidth = Math.min(dropW, availableWidth);
-  const top = r.bottom + window.scrollY + 4;
-  let left = r.left + window.scrollX;
+  const spaceBelow = vh - r.bottom - 8;
+  const spaceAbove = r.top - 8;
+  const top = spaceBelow >= Math.min(dropH, 280) || spaceBelow >= spaceAbove
+    ? r.bottom + 4
+    : Math.max(8, r.top - Math.min(dropH, spaceAbove) - 4);
+  let left = r.left;
   if (left + effectiveWidth > vw - 8) {
     left = vw - effectiveWidth - 8;
   }
@@ -93,18 +98,36 @@ export function DatePicker({ year, month, yearOptions, onYearChange, onMonthChan
         setShowMonthPicker(false);
       }
     };
+    const keyHandler = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowYearPicker(false);
+        setShowMonthPicker(false);
+      }
+    };
+    const viewportHandler = () => {
+      if (showYearPicker && yearBtnRef.current) setYearPos(getDropdownPos(yearBtnRef.current, YEAR_W, 320));
+      if (showMonthPicker && monthBtnRef.current) setMonthPos(getDropdownPos(monthBtnRef.current, MONTH_W, 220));
+    };
     document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
+    document.addEventListener('keydown', keyHandler);
+    window.addEventListener('resize', viewportHandler);
+    window.visualViewport?.addEventListener('resize', viewportHandler);
+    return () => {
+      document.removeEventListener('mousedown', handler);
+      document.removeEventListener('keydown', keyHandler);
+      window.removeEventListener('resize', viewportHandler);
+      window.visualViewport?.removeEventListener('resize', viewportHandler);
+    };
   }, [showYearPicker, showMonthPicker]);
 
   const openYear = () => {
-    if (yearBtnRef.current) setYearPos(getDropdownPos(yearBtnRef.current, YEAR_W));
+    if (yearBtnRef.current) setYearPos(getDropdownPos(yearBtnRef.current, YEAR_W, 320));
     setShowYearPicker(v => !v);
     setShowMonthPicker(false);
   };
 
   const openMonth = () => {
-    if (monthBtnRef.current) setMonthPos(getDropdownPos(monthBtnRef.current, MONTH_W));
+    if (monthBtnRef.current) setMonthPos(getDropdownPos(monthBtnRef.current, MONTH_W, 220));
     setShowMonthPicker(v => !v);
     setShowYearPicker(false);
   };
@@ -140,7 +163,7 @@ export function DatePicker({ year, month, yearOptions, onYearChange, onMonthChan
         <div
           ref={yearDropRef}
           style={{
-            position: 'absolute',
+            position: 'fixed',
             top: yearPos.top,
             left: yearPos.left,
             width: `min(${YEAR_W}px, calc(100vw - 16px))`,
@@ -221,7 +244,7 @@ export function DatePicker({ year, month, yearOptions, onYearChange, onMonthChan
         <div
           ref={monthDropRef}
           style={{
-            position: 'absolute',
+            position: 'fixed',
             top: monthPos.top,
             left: monthPos.left,
             width: `min(${MONTH_W}px, calc(100vw - 16px))`,

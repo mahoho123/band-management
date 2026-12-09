@@ -175,10 +175,15 @@
 }
 
 .glass-panel {
-  background: rgba(255, 251, 240, 0.98);
+  background: #fffbf0;
   backdrop-filter: blur(10px);
   border: 1px solid rgba(244, 208, 63, 0.2);
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.08);
+}
+
+/* 彈窗內容保持實心，通知提示置於所有遮罩之上。 */
+[class*="toast-"] {
+  z-index: 1100;
 }
 
 .calendar-day {
@@ -416,8 +421,13 @@
   font-weight: 500;
   font-size: 0.9rem;
   display: flex;
+  min-width: 0;
+  min-height: 2.75rem;
   align-items: center;
   gap: 0.5rem;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .nav-tab.active {

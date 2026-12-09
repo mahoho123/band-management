@@ -2691,7 +2691,7 @@ export default function Home() {
 
       {/* Setup Modal */}
       {showSetupModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-2 sm:p-4 backdrop-blur-sm overflow-y-auto">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[900] p-2 sm:p-4 backdrop-blur-sm overflow-y-auto">
           <div className="glass-panel rounded-lg sm:rounded-xl md:rounded-2xl w-full max-w-xs sm:max-w-sm md:max-w-md p-3 sm:p-4 md:p-6 modal-enter shadow-2xl my-2 sm:my-4 mx-auto">
             <div className="text-center mb-3 sm:mb-4 md:mb-6">
               <div className="w-12 h-12 sm:w-16 sm:h-16 md:w-20 md:h-20 mx-auto mb-2 sm:mb-3 md:mb-4">
@@ -2755,7 +2755,7 @@ export default function Home() {
 
       {/* Login Modal */}
       {showLoginModal && !currentUser && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-2 sm:p-4 backdrop-blur-sm overflow-y-auto">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[900] p-2 sm:p-4 backdrop-blur-sm overflow-y-auto">
           <div className="glass-panel rounded-lg sm:rounded-xl md:rounded-2xl w-full max-w-xs sm:max-w-sm md:max-w-md p-3 sm:p-4 md:p-6 modal-enter shadow-2xl my-2 sm:my-4 mx-auto">
             <div className="flex mb-2 sm:mb-3 md:mb-5 border-b border-gray-200">
               <button
@@ -2913,11 +2913,11 @@ export default function Home() {
                               {member.name.charAt(0)}
                             </div>
                             <div className="flex-1 min-w-0">
-                              <div className="font-medium text-gray-800 text-sm sm:text-base md:text-lg truncate">
+                                <div className="min-w-0 flex-1 font-medium text-gray-800 text-sm sm:text-base md:text-lg break-words">
                                 {member.name}
                               </div>
                               {member.instrument && (
-                                <div className="text-xs sm:text-sm md:text-base text-gray-500 truncate">
+                                <div className="min-w-0 flex-1 text-xs sm:text-sm md:text-base text-gray-500 break-words">
                                   {member.instrument}
                                 </div>
                               )}
@@ -2999,7 +2999,7 @@ export default function Home() {
 
       {/* Register Modal */}
       {showRegisterModal && !currentUser && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-2 sm:p-4 backdrop-blur-sm overflow-y-auto">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[900] p-2 sm:p-4 backdrop-blur-sm overflow-y-auto">
           <div className="glass-panel rounded-lg sm:rounded-xl md:rounded-2xl w-full max-w-xs sm:max-w-sm md:max-w-md p-3 sm:p-4 md:p-6 modal-enter shadow-2xl my-2 sm:my-4 mx-auto max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-2 sm:mb-3 md:mb-5 sticky top-0 bg-white/90 backdrop-blur-sm -mx-3 sm:-mx-4 md:-mx-6 px-3 sm:px-4 md:px-6 py-2 sm:py-3">
               <h3 className="text-lg sm:text-xl md:text-2xl font-bold text-gray-800">
@@ -3100,7 +3100,7 @@ export default function Home() {
 
       {/* Event Modal */}
       {showEventModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-2 sm:p-4 overflow-y-auto">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[900] p-2 sm:p-4 overflow-y-auto">
           <div className="glass-panel rounded-xl sm:rounded-2xl w-full max-w-xs sm:max-w-sm md:max-w-2xl lg:max-w-3xl p-3 sm:p-4 md:p-6 modal-enter shadow-2xl my-2 sm:my-4 md:my-8 max-h-[90vh] overflow-y-auto">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3 sm:mb-5">
               <h3 className="text-xl sm:text-2xl md:text-3xl font-bold text-gray-800 truncate min-w-0 flex-1">
@@ -3883,16 +3883,16 @@ export default function Home() {
                             return (
                               <div
                                 key={member.id}
-                                className="flex items-center justify-between p-3 bg-gray-50 rounded-lg"
+                                className="flex min-w-0 flex-wrap items-center justify-between gap-3 p-3 bg-gray-50 rounded-lg"
                               >
-                                <div className="flex items-center gap-2 flex-1">
+                                <div className="flex min-w-0 flex-1 items-center gap-2">
                                   <div
                                     className={`w-8 h-8 rounded-full ${COLOR_MAP[member.color] || "bg-amber-500"} flex items-center justify-center text-white font-bold text-xs`}
                                   >
                                     {member.name.charAt(0)}
                                   </div>
-                                  <div className="flex-1">
-                                    <span className="text-sm font-medium text-gray-800">
+                                  <div className="min-w-0 flex-1">
+                                    <span className="break-words text-sm font-medium text-gray-800">
                                       {member.name}
                                     </span>
                                     <div className="text-xs mt-1">
@@ -3914,7 +3914,7 @@ export default function Home() {
                                     </div>
                                   </div>
                                 </div>
-                                <div className="flex gap-2 flex-wrap">
+                                <div className="flex shrink-0 flex-wrap justify-end gap-2">
                                   <button
                                     onPointerDown={e => {
                                       e.preventDefault();
@@ -4036,7 +4036,7 @@ export default function Home() {
 
       {/* WhatsApp Notification Modal */}
       {showWhatsAppModal && (
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[60] p-2 sm:p-4 backdrop-blur-sm overflow-y-auto">
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[1000] p-2 sm:p-4 backdrop-blur-sm overflow-y-auto">
           <div className="glass-panel rounded-xl sm:rounded-2xl w-full max-w-sm sm:max-w-2xl p-4 sm:p-6 modal-enter shadow-2xl my-4 sm:my-8">
             <div className="flex items-center justify-between mb-4 sm:mb-5">
               <h3 className="text-lg sm:text-xl font-bold text-gray-800 flex items-center gap-2">
@@ -4053,7 +4053,7 @@ export default function Home() {
 
             <div className="space-y-4">
               {/* Scene Label */}
-              <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-gray-50 border border-gray-200">
+              <div className="flex min-w-0 flex-wrap items-center gap-2 px-3 py-2 rounded-lg bg-gray-50 border border-gray-200">
                 {whatsAppScene === "reminder" ? (
                   <>
                     <i className="fas fa-bell text-green-500" />
@@ -4144,14 +4144,14 @@ export default function Home() {
 
       {/* Band Workspace Management Modal */}
       {showBandManagement && currentUser?.role === "admin" && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-2 sm:p-4 backdrop-blur-sm overflow-y-auto">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[900] p-2 sm:p-4 backdrop-blur-sm overflow-y-auto">
           <div className="glass-panel rounded-xl sm:rounded-2xl w-full max-w-3xl p-4 sm:p-6 modal-enter shadow-2xl my-2 sm:my-4 max-h-[92vh] overflow-y-auto">
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h3 className="text-lg sm:text-xl font-bold text-gray-800">Band 工作區管理</h3>
-                <p className="text-xs text-gray-500 mt-1">建立、改名、停用 Band，並設定副主席及會員可管理的 Band。</p>
+            <div className="flex min-w-0 items-start justify-between gap-3 mb-4">
+              <div className="min-w-0 flex-1">
+                <h3 className="text-lg sm:text-xl font-bold leading-6 text-gray-800">Band 工作區管理</h3>
+                <p className="mt-1 text-xs leading-5 text-gray-500">建立、改名、停用 Band，並設定副主席及會員可管理的 Band。</p>
               </div>
-              <button onClick={() => setShowBandManagement(false)} className="text-gray-400 hover:text-gray-600 text-xl">✕</button>
+              <button type="button" onClick={() => setShowBandManagement(false)} className="shrink-0 rounded-lg px-2 py-1 text-xl leading-6 text-gray-400 hover:bg-amber-50 hover:text-gray-600">✕</button>
             </div>
 
             <form onSubmit={handleCreateWorkspace} className="rounded-xl border border-amber-200 bg-amber-50 p-3 mb-4">
@@ -4183,7 +4183,7 @@ export default function Home() {
                           {workspace.isActive === 1 ? "使用中" : "已停用"}
                         </span>
                       </div>
-                      <span className="text-xs text-gray-500">
+                      <span className="block min-w-0 break-all text-xs leading-5 text-gray-500">
                         {workspace.role === "owner" ? "主管" : "副主席"} · {workspace.slug}
                       </span>
                     </button>
@@ -4226,7 +4226,7 @@ export default function Home() {
                 <form onSubmit={handleMoveMember} className="rounded-xl border border-blue-200 bg-blue-50 p-3">
                   <h4 className="font-semibold text-blue-900 mb-1">設定會員所屬 Band</h4>
                   <p className="text-xs text-blue-700 mb-2">直接選擇現有會員及目標 Band，完成後按套用。</p>
-                  <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2">
+                  <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
                     <CustomPopoverDropdown
                       ariaLabel="選擇會員"
                       value={selectedBandMemberId ? String(selectedBandMemberId) : ""}
@@ -4251,7 +4251,7 @@ export default function Home() {
                       }))}
                       buttonClassName="border-blue-200 bg-white"
                     />
-                    <button type="submit" disabled={!selectedBandMemberId || !memberTargetBandId || moveMemberMutation.isPending} className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">套用</button>
+                    <button type="submit" disabled={!selectedBandMemberId || !memberTargetBandId || moveMemberMutation.isPending} className="min-h-10 rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold leading-5 text-white disabled:opacity-50">套用</button>
                   </div>
                   {(memberDirectoryQuery.data ?? []).length === 0 && <p className="mt-2 text-xs text-blue-700">目前沒有可管理的會員。</p>}
                 </form>
@@ -4263,7 +4263,7 @@ export default function Home() {
 
       {/* Push Notification Settings Modal */}
       {showPushNotificationSettings && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-2 sm:p-4 backdrop-blur-sm overflow-y-auto">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[900] p-2 sm:p-4 backdrop-blur-sm overflow-y-auto">
           <div className="glass-panel rounded-xl sm:rounded-2xl w-full max-w-xs sm:max-w-sm md:max-w-2xl lg:max-w-3xl p-3 sm:p-4 md:p-6 modal-enter shadow-2xl my-2 sm:my-4 md:my-8 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-4 sm:mb-5">
               <h3 className="text-lg sm:text-xl font-bold text-gray-800 flex items-center gap-2">
@@ -4295,7 +4295,7 @@ export default function Home() {
 
       {/* Current Band Notification Center */}
       {showNotificationCenter && currentUser && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-2 sm:p-4 backdrop-blur-sm overflow-y-auto">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[900] p-2 sm:p-4 backdrop-blur-sm overflow-y-auto">
           <div className="glass-panel rounded-xl sm:rounded-2xl w-full max-w-xl p-4 sm:p-6 modal-enter shadow-2xl my-2 sm:my-4 max-h-[85vh] overflow-y-auto">
             <div className="flex items-start justify-between gap-3 mb-4">
               <div>
@@ -4327,7 +4327,7 @@ export default function Home() {
 
       {/* WhatsApp Guide Modal */}
       {showWhatsAppGuide && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-2 sm:p-4 backdrop-blur-sm overflow-y-auto">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[900] p-2 sm:p-4 backdrop-blur-sm overflow-y-auto">
           <div className="glass-panel rounded-xl sm:rounded-2xl w-full max-w-xs sm:max-w-sm md:max-w-2xl lg:max-w-3xl p-3 sm:p-4 md:p-6 modal-enter shadow-2xl my-2 sm:my-4 md:my-8 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-4 sm:mb-5">
               <h3 className="text-lg sm:text-xl font-bold text-gray-800 flex items-center gap-2">
@@ -4439,7 +4439,7 @@ export default function Home() {
               </div>
             </div>
             {currentUser ? (
-              <div className="flex items-center gap-2 sm:gap-3 w-full sm:w-auto justify-between sm:justify-end">
+              <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto justify-between sm:justify-end">
                 {currentUser.role === "admin" && (workspacesQuery.data?.length ?? 0) > 1 && (
                   <BandWorkspaceSwitcher
                     workspaces={workspacesQuery.data ?? []}
@@ -4461,11 +4461,11 @@ export default function Home() {
                     </span>
                   )}
                 </button>
-                <span className="hidden md:inline-flex max-w-48 truncate rounded-full bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800">
+                <span className="hidden min-w-0 max-w-48 md:inline-flex break-words rounded-full bg-amber-50 px-3 py-1.5 text-xs font-semibold leading-5 text-amber-800">
                   {workspacesQuery.data?.find(workspace => workspace.id === activeBandId)?.name ?? "目前 Band"}
                 </span>
                 <div className="text-right hidden sm:block">
-                  <p className="text-xs sm:text-sm font-medium text-gray-800 truncate">
+                  <p className="max-w-32 break-words text-xs sm:text-sm font-medium text-gray-800">
                     {currentUser.name}
                   </p>
                   <p className="text-xs text-gray-500">
@@ -4531,7 +4531,7 @@ export default function Home() {
                 >
                   {stat.value}
                 </div>
-                <div className="text-xs md:text-sm text-gray-500 mt-0.5 truncate">
+                <div className="text-xs md:text-sm text-gray-500 mt-0.5 break-words leading-5">
                   {stat.label}
                 </div>
               </div>
@@ -4539,7 +4539,7 @@ export default function Home() {
           </div>
 
           {/* Navigation */}
-          <div className="flex gap-1 sm:gap-2 mt-3 sm:mt-4 md:mt-5 pt-3 sm:pt-4 md:pt-5 border-t border-gray-100 flex-wrap">
+          <div className="flex min-w-0 gap-1 sm:gap-2 mt-3 sm:mt-4 md:mt-5 pt-3 sm:pt-4 md:pt-5 border-t border-gray-100 flex-wrap">
             <button
               onClick={() => setCurrentView("calendar")}
               onPointerEnter={() => prefetchViewData("calendar")}
@@ -5263,7 +5263,7 @@ export default function Home() {
 
       {/* Reset Password Modal */}
       {resetPasswordState && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-2 sm:p-4 backdrop-blur-sm overflow-y-auto">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[900] p-2 sm:p-4 backdrop-blur-sm overflow-y-auto">
           <div className="glass-panel rounded-xl sm:rounded-2xl w-full max-w-xs sm:max-w-sm md:max-w-md p-3 sm:p-4 md:p-6 modal-enter shadow-2xl my-2 sm:my-4 mx-auto max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-lg font-bold text-gray-800">
