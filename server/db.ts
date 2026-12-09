@@ -115,6 +115,17 @@ export async function getBandMemberById(id: number) {
   return result[0] ?? null;
 }
 
+/** Resolve a member by exact name without exposing the member directory. */
+export async function getBandMemberByName(name: string) {
+  const db = await getDb();
+  if (!db) return null;
+  const normalizedName = name.trim();
+  if (!normalizedName) return null;
+  const result = await db.select().from(bandMembers).where(eq(bandMembers.name, normalizedName)).limit(2);
+  // Do not guess when two Bands contain the same display name.
+  return result.length === 1 ? result[0] : null;
+}
+
 export async function addBandMember(member: InsertBandMember, bandId = 1) {
   const db = await getDb();
   if (!db) return null;

@@ -567,18 +567,6 @@ export default function Home() {
     staleTime: 0,
     refetchOnWindowFocus: true,
   });
-  const loginMembersQuery = trpc.band.getLoginMembers.useQuery(
-    { bandId: loginBandId || 1 },
-    {
-      enabled: loginBandSelected && loginBandId > 0 && (!bandSlug || Boolean(loginBandsQuery.data?.some(band => band.slug === bandSlug))),
-      staleTime: 0,
-      refetchOnWindowFocus: true,
-      refetchOnMount: true,
-    }
-  );
-  const loginBandName = bandSlug
-    ? (loginBandsQuery.data?.find(band => band.slug === bandSlug)?.name ?? "載入 Band…")
-    : (loginBandsQuery.data?.find(band => band.id === loginBandId)?.name ?? "目前 Band");
   const localSessionBandId = localSessionQuery.data?.bandId;
   const bandScopedQueriesReady = !currentUser ||
     currentUser.role === "admin" ||
@@ -909,7 +897,6 @@ export default function Home() {
       void utils.band.getMembers.invalidate();
     },
   });
-  const setMemberPasswordMutation = trpc.band.setMemberPassword.useMutation();
   const deleteMemberMutation = trpc.band.deleteMember.useMutation({
     onMutate: async ({ id }) => {
       await utils.band.getMembers.cancel();
@@ -1218,13 +1205,9 @@ export default function Home() {
 
   // 成員登入密碼輸入（取代 window.prompt）
   const [memberLoginState, setMemberLoginState] = useState<{
-    memberId: number;
     memberName: string;
-    mode: "enter" | "set"; // 'enter' = 輸入已有密碼, 'set' = 首次設定密碼
     password: string;
-    newPassword: string;
-    confirmPassword: string;
-  } | null>(null);
+  }>({ memberName: "", password: "" });
 
   const [memberPasswordVisible, setMemberPasswordVisible] = useState(false);
 
@@ -1428,7 +1411,7 @@ export default function Home() {
     if (routeBand && routeBand.id !== loginBandId) {
       setLoginBandId(routeBand.id);
       setLoginBandSelected(true);
-      setMemberLoginState(null);
+      setMemberLoginState({ memberName: "", password: "" });
       setMemberPasswordVisible(false);
       return;
     }
@@ -1442,7 +1425,7 @@ export default function Home() {
     if (!Number.isInteger(bandId) || bandId <= 0) {
       setLoginBandId(0);
       setLoginBandSelected(false);
-      setMemberLoginState(null);
+      setMemberLoginState({ memberName: "", password: "" });
       setMemberPasswordVisible(false);
       return;
     }
@@ -1450,7 +1433,7 @@ export default function Home() {
     const previousBandId = loginBandId;
     setLoginBandId(bandId);
     setLoginBandSelected(true);
-    setMemberLoginState(null);
+    setMemberLoginState({ memberName: "", password: "" });
     setMemberPasswordVisible(false);
     if (previousBandId > 0 && previousBandId !== bandId) {
       void utils.band.getLoginMembers.invalidate({ bandId: previousBandId });
@@ -1772,105 +1755,36 @@ export default function Home() {
     void localSessionQuery.refetch();
   };
 
-  const handleMemberLogin = (memberId: number) => {
-    const member = loginMembersQuery.data?.find(m => m.id === memberId);
-    if (!member) return;
-    setMemberPasswordVisible(false);
-    if (!member.hasPassword) {
-      // First login - show inline set password UI
-      setMemberLoginState({
-        memberId,
-        memberName: member.name,
-        mode: "set",
-        password: "",
-        newPassword: "",
-        confirmPassword: "",
-      });
-    } else {
-      // Show inline password entry UI
-      setMemberLoginState({
-        memberId,
-        memberName: member.name,
-        mode: "enter",
-        password: "",
-        newPassword: "",
-        confirmPassword: "",
-      });
-    }
-  };
-
   const handleMemberLoginSubmit = () => {
-    if (!memberLoginState) return;
-    if (setMemberPasswordMutation.isPending || verifyMemberPasswordMutation.isPending) return;
-    const {
-      memberId,
-      memberName,
-      mode,
-      password,
-      newPassword,
-      confirmPassword,
-    } = memberLoginState;
-    if (mode === "set") {
-      if (newPassword.length < 4)
-        return showToast("密碼最少需要4個字元", "error");
-      if (newPassword !== confirmPassword)
-        return showToast("兩次輸入的密碼不一致", "error");
-      setMemberPasswordMutation.mutate(
-        { memberId, password: newPassword, bandId: loginBandId },
-        {
-          onSuccess: result => {
-            if (!result.success || !result.bandId) {
-              showToast(result.message || "設定密碼失敗", "error");
-              return;
-            }
-            syncMemberBandAfterLogin(result.bandId);
-            localStorage.setItem("bandLastLoginBandId", String(result.bandId));
-            const newUser = {
-              id: memberId,
-              role: "member" as const,
-              name: memberName,
-            };
-            setCurrentUser(newUser);
-            sessionStorage.setItem("bandCurrentUser", JSON.stringify(newUser));
-            setShowLoginModal(false);
-            setMemberLoginState(null);
-            showToast(`歡迎，${memberName}！密碼已設定`, "success");
-          },
-          onError: () => showToast("設定密碼失敗，請稍後重試", "error"),
-        }
-      );
-    } else {
-      if (!password) return showToast("請輸入密碼", "error");
-      verifyMemberPasswordMutation.mutate(
-        { memberId, password, bandId: loginBandId },
-        {
-          onSuccess: result => {
-            if (result.success) {
-              if (result.bandId) {
-                syncMemberBandAfterLogin(result.bandId);
-                localStorage.setItem("bandLastLoginBandId", String(result.bandId));
-              }
-              const newUser = {
-                id: memberId,
-                role: "member" as const,
-                name: memberName,
-              };
-              setCurrentUser(newUser);
-              sessionStorage.setItem(
-                "bandCurrentUser",
-                JSON.stringify(newUser)
-              );
-              setShowLoginModal(false);
-              setMemberLoginState(null);
-              showToast(`歡迎回來，${memberName}！`, "success");
-            } else {
-              showToast(result.message || "密碼錯誤", "error");
-            }
-          },
-          onError: () => showToast("登入失敗，請稍後重試", "error"),
-        }
-      );
-    }
+    if (verifyMemberPasswordMutation.isPending) return;
+    const memberName = memberLoginState.memberName.trim();
+    const password = memberLoginState.password;
+    if (!memberName) return showToast("請輸入姓名", "error");
+    if (!password) return showToast("請輸入密碼", "error");
+    verifyMemberPasswordMutation.mutate(
+      { name: memberName, password },
+      {
+        onSuccess: result => {
+          if (!result.success || !result.bandId || !("memberId" in result) || typeof result.memberId !== "number") {
+            showToast(result.message || "登入資料不正確", "error");
+            return;
+          }
+          syncMemberBandAfterLogin(result.bandId);
+          localStorage.setItem("bandLastLoginBandId", String(result.bandId));
+          const newUser = {
+            id: result.memberId,
+            role: "member" as const,
+            name: memberName,
+          };
+          setCurrentUser(newUser);
+          sessionStorage.setItem("bandCurrentUser", JSON.stringify(newUser));
+          setShowLoginModal(false);
+          setMemberLoginState({ memberName: "", password: "" });
+          showToast(`歡迎回來，${memberName}！`, "success");
+        },
+        onError: () => showToast("登入資料不正確", "error"),
+      }
+    );
   };
 
   const handleViceAdminLogin = (e: React.FormEvent) => {
@@ -1917,7 +1831,7 @@ export default function Home() {
     sessionStorage.removeItem("bandCurrentUser");
     setLoginBandId(0);
     setLoginBandSelected(false);
-    setMemberLoginState(null);
+    setMemberLoginState({ memberName: "", password: "" });
     setMemberPasswordVisible(false);
     showToast("已登出", "info");
     setShowLoginModal(true);
@@ -2866,7 +2780,7 @@ export default function Home() {
   // Loading state
   if (
     !currentUser &&
-    (loginBandsQuery.isLoading || loginMembersQuery.isLoading || localSessionQuery.isLoading)
+    (loginBandsQuery.isLoading || localSessionQuery.isLoading)
   ) {
     return (
       <div
@@ -3039,205 +2953,74 @@ export default function Home() {
             </div>
 
             {loginTab === "member" ? (
-              <div>
-                {/* 內嵌密碼輸入 UI */}
-                {memberLoginState ? (
-                  <div className="space-y-3 sm:space-y-4">
-                    <div className="flex items-center gap-2 mb-2">
-                      <button
-                        onClick={() => {
-                          setMemberLoginState(null);
-                          setMemberPasswordVisible(false);
-                        }}
-                        className="text-gray-400 hover:text-gray-600 text-sm"
-                      >
-                        <i className="fas fa-arrow-left" />
-                      </button>
-                      <span className="font-medium text-gray-800 text-sm sm:text-base">
-                        {memberLoginState.mode === "set"
-                          ? `首次登入 - 設定密碼`
-                          : `登入`}
-                      </span>
-                      <span className="text-amber-600 font-bold text-sm sm:text-base">
-                        ({memberLoginState.memberName})
-                      </span>
-                    </div>
-                    {memberLoginState.mode === "enter" ? (
-                      <>
-                        <div>
-                          <label className="block text-sm font-medium text-gray-700 mb-1">
-                            密碼
-                          </label>
-                          <div className="relative">
-                            <input
-                              type={memberPasswordVisible ? "text" : "password"}
-                              autoFocus
-                              value={memberLoginState.password}
-                              onChange={e =>
-                                setMemberLoginState(prev =>
-                                  prev
-                                    ? { ...prev, password: e.target.value }
-                                    : null
-                                )
-                              }
-                              onKeyDown={e =>
-                                e.key === "Enter" && handleMemberLoginSubmit()
-                              }
-                              className="w-full px-3 py-2.5 pr-11 border border-gray-300 rounded-xl focus:ring-2 focus:ring-amber-400 outline-none text-sm sm:text-base"
-                              placeholder="輸入密碼"
-                            />
-                            <button
-                              type="button"
-                              aria-label={memberPasswordVisible ? "隱藏密碼" : "顯示密碼"}
-                              onClick={() => setMemberPasswordVisible(value => !value)}
-                              className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 text-gray-500 hover:text-amber-700"
-                            >
-                              <i className={`fas ${memberPasswordVisible ? "fa-eye-slash" : "fa-eye"}`} />
-                            </button>
-                          </div>
-                        </div>
-                        <button
-                          onClick={handleMemberLoginSubmit}
-                          className="w-full band-gradient text-white py-2.5 sm:py-3 rounded-xl hover:shadow-lg transition-all font-medium text-sm sm:text-base"
-                        >
-                          <i className="fas fa-sign-in-alt mr-2" />
-                          登入
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <p className="text-xs text-amber-700 bg-amber-50 rounded-lg p-2">
-                          首次登入，請設定密碼（最少4個字元）
-                        </p>
-                        <div>
-                          <label className="block text-sm font-medium text-gray-700 mb-1">
-                            新密碼
-                          </label>
-                          <input
-                            type="password"
-                            autoFocus
-                            value={memberLoginState.newPassword}
-                            onChange={e =>
-                              setMemberLoginState(prev =>
-                                prev
-                                  ? { ...prev, newPassword: e.target.value }
-                                  : null
-                              )
-                            }
-                            className="w-full px-3 py-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-amber-400 outline-none text-sm sm:text-base"
-                            placeholder="設定新密碼"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-sm font-medium text-gray-700 mb-1">
-                            確認密碼
-                          </label>
-                          <input
-                            type="password"
-                            value={memberLoginState.confirmPassword}
-                            onChange={e =>
-                              setMemberLoginState(prev =>
-                                prev
-                                  ? { ...prev, confirmPassword: e.target.value }
-                                  : null
-                              )
-                            }
-                            onKeyDown={e =>
-                              e.key === "Enter" && handleMemberLoginSubmit()
-                            }
-                            className="w-full px-3 py-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-amber-400 outline-none text-sm sm:text-base"
-                            placeholder="再次輸入密碼"
-                          />
-                        </div>
-                        <button
-                          onClick={handleMemberLoginSubmit}
-                          className="w-full band-gradient text-white py-2.5 sm:py-3 rounded-xl hover:shadow-lg transition-all font-medium text-sm sm:text-base"
-                        >
-                          <i className="fas fa-check mr-2" />
-                          設定密碼並登入
-                        </button>
-                      </>
-                    )}
-                  </div>
-                ) : (
-                  <>
-                    <div className="mb-3 sm:mb-4">
-                      <label htmlFor="login-band" className="block text-sm sm:text-base font-semibold text-gray-800 mb-1.5">
-                        選擇樂隊
-                      </label>
-                      <select
-                        id="login-band"
-                        value={loginBandSelected && loginBandId > 0 ? String(loginBandId) : ""}
-                        onChange={e => handleLoginBandChange(Number(e.target.value))}
-                        className="w-full px-3 py-2.5 border border-amber-300 rounded-xl bg-white text-gray-800 focus:ring-2 focus:ring-amber-400 outline-none text-sm sm:text-base"
-                        disabled={loginBandsQuery.isLoading || (loginBandsQuery.data ?? []).length === 0}
-                      >
-                        <option value="" disabled hidden>選擇樂隊</option>
-                        {(loginBandsQuery.data ?? []).map(band => (
-                          <option key={band.id} value={band.id}>{band.name}</option>
-                        ))}
-                      </select>
-                      {bandSlug && <p className="mt-1 text-xs text-amber-700">已按專屬網址自動選擇樂隊</p>}
-                    </div>
-                    {!loginBandSelected ? (
-                      <p className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-3 text-sm text-amber-800">
-                        請先選擇樂隊
-                      </p>
-                    ) : (
-                    <>
-                    <div className="mb-2 sm:mb-3 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2.5">
-                      <div className="text-xs text-amber-700">成員登入</div>
-                      <div className="font-semibold text-amber-900 text-sm sm:text-base">{loginBandName}</div>
-                    </div>
-                    <div className="space-y-1.5 sm:space-y-2 max-h-48 sm:max-h-64 overflow-y-auto mb-2 sm:mb-4">
-                      {loginMembersQuery.isLoading || loginMembersQuery.isFetching ? (
-                        <p className="text-center text-gray-500 py-4 text-sm">正在載入此 Band 成員…</p>
-                      ) : (loginMembersQuery.data || []).length === 0 ? (
-                        <p className="text-center text-gray-500 py-4 sm:py-6 text-sm sm:text-base md:text-lg">
-                          暫無成員，請先註冊
-                        </p>
-                      ) : (
-                        (loginMembersQuery.data || []).map(member => (
-                          <div
-                            key={member.id}
-                            onClick={() => handleMemberLogin(member.id)}
-                            className="flex items-center gap-2 sm:gap-3 p-2 sm:p-3 bg-gray-50 rounded-lg sm:rounded-xl hover:bg-amber-50 transition-colors cursor-pointer border border-transparent hover:border-amber-200"
-                          >
-                            <div
-                              className={`w-10 sm:w-12 h-10 sm:h-12 rounded-full ${COLOR_MAP[member.color] || "bg-amber-500"} flex items-center justify-center text-white font-bold text-sm sm:text-base flex-shrink-0`}
-                            >
-                              {member.name.charAt(0)}
-                            </div>
-                            <div className="flex-1 min-w-0">
-                                <div className="min-w-0 flex-1 font-medium text-gray-800 text-sm sm:text-base md:text-lg break-words">
-                                {member.name}
-                              </div>
-                              {member.instrument && (
-                                <div className="min-w-0 flex-1 text-xs sm:text-sm md:text-base text-gray-500 break-words">
-                                  {member.instrument}
-                                </div>
-                              )}
-                            </div>
-                            <i className="fas fa-chevron-right text-gray-400 text-xs flex-shrink-0" />
-                          </div>
-                        ))
-                      )}
-                    </div>
-                    <button
-                      onClick={() => {
-                        setShowLoginModal(false);
-                        setShowRegisterModal(true);
-                      }}
-                      className="w-full py-2.5 sm:py-3 border-2 border-dashed border-amber-300 text-amber-700 rounded-lg sm:rounded-xl hover:bg-amber-50 transition-all text-sm sm:text-base md:text-lg font-medium"
-                    >
-                      <i className="fas fa-user-plus mr-1 sm:mr-2" />
-                      新成員註冊
-                    </button>
-                    </>
-                    )}
-                  </>
-                )}
-              </div>
+              <form
+                onSubmit={handleMemberLoginSubmit}
+                className="space-y-2 sm:space-y-3 md:space-y-4"
+              >
+                <div>
+                  <label htmlFor="member-login-name" className="block text-sm sm:text-base md:text-lg font-medium text-gray-700 mb-1.5 sm:mb-2">
+                    姓名
+                  </label>
+                  <input
+                    id="member-login-name"
+                    type="text"
+                    required
+                    autoComplete="username"
+                    value={memberLoginState?.memberName ?? ""}
+                    onChange={e => setMemberLoginState(prev => ({
+                      memberName: e.target.value,
+                      password: prev?.password ?? "",
+                    }))}
+                    className="w-full px-3 sm:px-4 py-2.5 sm:py-3 border border-gray-300 rounded-lg sm:rounded-xl focus:ring-2 focus:ring-amber-400 outline-none text-sm sm:text-base md:text-lg"
+                    placeholder="輸入姓名"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="member-login-password" className="block text-sm sm:text-base md:text-lg font-medium text-gray-700 mb-1.5 sm:mb-2">
+                    密碼
+                  </label>
+                  <input
+                    id="member-login-password"
+                    type={memberPasswordVisible ? "text" : "password"}
+                    required
+                    autoComplete="current-password"
+                    value={memberLoginState?.password ?? ""}
+                    onChange={e => setMemberLoginState(prev => ({
+                      memberName: prev?.memberName ?? "",
+                      password: e.target.value,
+                    }))}
+                    className="w-full px-3 sm:px-4 py-2.5 sm:py-3 border border-gray-300 rounded-lg sm:rounded-xl focus:ring-2 focus:ring-amber-400 outline-none text-sm sm:text-base md:text-lg"
+                    placeholder="輸入密碼"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMemberPasswordVisible(value => !value)}
+                  className="text-sm text-amber-700 hover:text-amber-900"
+                >
+                  <i className={`fas ${memberPasswordVisible ? "fa-eye-slash" : "fa-eye"} mr-1`} />
+                  {memberPasswordVisible ? "隱藏密碼" : "顯示密碼"}
+                </button>
+                <button
+                  type="submit"
+                  disabled={verifyMemberPasswordMutation.isPending}
+                  className="w-full band-gradient text-white py-2.5 sm:py-3 md:py-4 rounded-lg sm:rounded-xl hover:shadow-lg transition-all font-medium text-sm sm:text-base md:text-lg disabled:opacity-60"
+                >
+                  <i className="fas fa-sign-in-alt mr-1 sm:mr-2" />
+                  {verifyMemberPasswordMutation.isPending ? "登入中…" : "登入"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowLoginModal(false);
+                    setShowRegisterModal(true);
+                  }}
+                  className="w-full py-2.5 sm:py-3 border-2 border-dashed border-amber-300 text-amber-700 rounded-lg sm:rounded-xl hover:bg-amber-50 transition-all text-sm sm:text-base font-medium"
+                >
+                  <i className="fas fa-user-plus mr-1 sm:mr-2" />
+                  新成員註冊
+                </button>
+              </form>
             ) : loginTab === "vice-admin" ? (
               <form
                 onSubmit={handleViceAdminLogin}

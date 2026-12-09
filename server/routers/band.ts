@@ -16,6 +16,7 @@ import { getFromCache, setInCache, deleteFromCache, clearCacheByPrefix, CACHE_KE
 import {
   getBandMembers,
   getBandMemberById,
+  getBandMemberByName,
   addBandMember,
   deleteBandMember,
   updateBandMember,
@@ -219,13 +220,18 @@ export const bandRouter = router({
     }),
 
   verifyMemberPassword: publicProcedure
-    .input(z.object({ memberId: z.number(), password: z.string(), bandId: z.number().int().positive().optional() }))
+    .input(z.object({ memberId: z.number().optional(), name: z.string().trim().min(1).optional(), password: z.string(), bandId: z.number().int().positive().optional() }))
     .mutation(async ({ input, ctx }) => {
-      assertPasswordRateLimit(`member:${input.memberId}:${getRequestIdentifier(ctx.req)}`);
-      // Always verify the selected Band as well as the member record. This keeps
-      // the three-step login flow isolated even if a stale client submits an id
-      // from another Band.
-      const member = await getBandMemberById(input.memberId);
+      if (input.memberId === undefined && input.name === undefined) {
+        return { success: false, message: "請輸入姓名及密碼" };
+      }
+      const lookupKey = input.name ?? String(input.memberId);
+      assertPasswordRateLimit(`member:${lookupKey}:${getRequestIdentifier(ctx.req)}`);
+      // Resolve by exact name for member login without returning a directory.
+      // The legacy memberId path remains available for existing callers.
+      const member = input.name !== undefined
+        ? await getBandMemberByName(input.name)
+        : await getBandMemberById(input.memberId!);
       if (!member) {
         return { success: false, message: "成員不存在" };
       }
@@ -237,7 +243,7 @@ export const bandRouter = router({
       }
       if (verifyPassword(input.password, member.password)) {
         if (!isHashedPassword(member.password)) {
-          await updateBandMember(input.memberId, { password: input.password }, member.bandId);
+          await updateBandMember(member.id, { password: input.password }, member.bandId);
         }
         await clearLocalMemberSession(ctx.res, ctx.req);
         await issueLocalMemberSession(ctx.res, ctx.req, {
@@ -254,7 +260,7 @@ export const bandRouter = router({
           const notifTitle = `👤 ${member.name} 已登入`;
           const notifMessage = `${member.name}（${member.instrument || '成員'}）於 ${dateStr} ${timeStr} 登入系統`;
           await createNotification({
-            memberId: input.memberId,
+            memberId: member.id,
             title: notifTitle,
             message: notifMessage,
             type: 'member-added',
@@ -267,7 +273,7 @@ export const bandRouter = router({
             badge: '/logo.png',
           }, member.bandId);
         });
-        return { success: true, message: "成員密碼驗證成功", bandId: member.bandId };
+        return { success: true, message: "成員密碼驗證成功", bandId: member.bandId, memberId: member.id };
       }
       return { success: false, message: "成員密碼錯誤" };
     }),
