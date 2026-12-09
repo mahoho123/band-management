@@ -4,7 +4,8 @@ import { InsertUser, users, bandMembers, bandEvents, bandAttendance, bandHoliday
 import { ENV } from './_core/env';
 import { hashPassword, isHashedPassword, verifyPassword } from './_core/passwords';
 import { desc } from "drizzle-orm";
-import { getFromCache, setInCache, deleteFromCache, withInFlight, CACHE_KEYS } from "./cache";
+import { createHash } from "node:crypto";
+import { getFromCache, setInCache, deleteFromCache, withInFlight, CACHE_KEYS, getFromSharedCache, setInSharedCache, deleteFromSharedCache, isSharedCacheReady } from "./cache";
 
 let _db: ReturnType<typeof drizzle> | null = null;
 
@@ -370,6 +371,7 @@ export async function createNotification(notification: InsertBandNotification) {
   if (!db) return null;
   const result = await db.insert(bandNotifications).values(notification);
   deleteFromCache(CACHE_KEYS.BAND_UNREAD_NOTIFICATIONS(notification.bandId ?? 1));
+  await deleteFromSharedCache(CACHE_KEYS.BAND_UNREAD_NOTIFICATIONS(notification.bandId ?? 1));
   return result;
 }
 
@@ -383,15 +385,31 @@ export async function getUnreadNotifications(bandId = 1) {
   const db = await getDb();
   if (!db) return [];
   const cacheKey = CACHE_KEYS.BAND_UNREAD_NOTIFICATIONS(bandId);
-  const cached = getFromCache<BandNotification[]>(cacheKey);
-  if (cached) return cached;
+  const sharedCached = await getFromSharedCache<BandNotification[]>(cacheKey);
+  if (sharedCached) {
+    setInCache(cacheKey, sharedCached, 5);
+    return sharedCached;
+  }
+  const sharedCacheReady = await isSharedCacheReady();
+  if (!sharedCacheReady) {
+    const cached = getFromCache<BandNotification[]>(cacheKey);
+    if (cached) return cached;
+  }
   return withInFlight(cacheKey, async () => {
-    const alreadyCached = getFromCache<BandNotification[]>(cacheKey);
-    if (alreadyCached) return alreadyCached;
+    const sharedAlreadyCached = await getFromSharedCache<BandNotification[]>(cacheKey);
+    if (sharedAlreadyCached) {
+      setInCache(cacheKey, sharedAlreadyCached, 5);
+      return sharedAlreadyCached;
+    }
+    if (!sharedCacheReady) {
+      const alreadyCached = getFromCache<BandNotification[]>(cacheKey);
+      if (alreadyCached) return alreadyCached;
+    }
     const notifications = await db.select().from(bandNotifications)
       .where(and(eq(bandNotifications.isRead, 0), eq(bandNotifications.bandId, bandId)))
       .orderBy(desc(bandNotifications.createdAt));
     setInCache(cacheKey, notifications, 5);
+    await setInSharedCache(cacheKey, notifications, 5);
     return notifications;
   });
 }
@@ -419,6 +437,7 @@ export async function acknowledgeNotification(id: number, deviceId: string, band
       eq(bandNotifications.status, "pending"),
     ));
   deleteFromCache(CACHE_KEYS.BAND_UNREAD_NOTIFICATIONS(bandId));
+  await deleteFromSharedCache(CACHE_KEYS.BAND_UNREAD_NOTIFICATIONS(bandId));
   return result;
 }
 
@@ -429,6 +448,10 @@ export async function markAllNotificationsAsRead() {
 }
 
 // Push Subscription queries
+export function hashPushEndpoint(endpoint: string): string {
+  return createHash("sha256").update(endpoint).digest("hex");
+}
+
 export async function savePushSubscription(userId: number, subscription: any, bandId = 1) {
   const db = await getDb();
   if (!db) return null;
@@ -436,30 +459,25 @@ export async function savePushSubscription(userId: number, subscription: any, ba
   const key = `push-subscription:${subscription.endpoint}`;
   return withInFlight(key, async () => {
     try {
-      // 合併同一 process 內同一 endpoint 的並行註冊，避免先查後寫造成重覆 subscription。
-      const existing = await db
-        .select()
-        .from(pushSubscriptions)
-        .where(eq(pushSubscriptions.endpoint, subscription.endpoint))
-        .limit(1);
-
-      if (existing.length > 0) {
-        return await db
-          .update(pushSubscriptions)
-          .set({
-            auth: subscription.keys.auth,
-            p256dh: subscription.keys.p256dh,
-            bandId,
-            updatedAt: new Date(),
-          })
-          .where(eq(pushSubscriptions.id, existing[0].id));
-      }
+      // endpointHash 唯一索引 + ON DUPLICATE KEY UPDATE 令不同 Node instance
+      // 同時註冊同一 endpoint 時由資料庫原子處理，不再依賴 process-local lock。
+      const endpointHash = hashPushEndpoint(subscription.endpoint);
       return await db.insert(pushSubscriptions).values({
         userId,
         bandId,
         endpoint: subscription.endpoint,
+        endpointHash,
         auth: subscription.keys.auth,
         p256dh: subscription.keys.p256dh,
+      }).onDuplicateKeyUpdate({
+        set: {
+          userId,
+          bandId,
+          endpoint: subscription.endpoint,
+          auth: subscription.keys.auth,
+          p256dh: subscription.keys.p256dh,
+          updatedAt: new Date(),
+        },
       });
     } catch (error) {
       console.error("[savePushSubscription] Error:", error);

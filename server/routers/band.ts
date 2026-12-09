@@ -12,7 +12,7 @@ import { sendPushNotificationToAdmins } from "../_core/webpush";
 import { queueAttendanceNotification, AttendanceChange } from "../attendanceSideEffects";
 import { and, eq } from "drizzle-orm";
 import { bandMembers, bandEvents, bandSystemData, BandMember, BandEvent, BandHoliday } from "../../drizzle/schema";
-import { getFromCache, setInCache, deleteFromCache, clearCacheByPrefix, CACHE_KEYS, withInFlight } from "../cache";
+import { getFromCache, setInCache, deleteFromCache, clearCacheByPrefix, CACHE_KEYS, withInFlight, getFromSharedCache, setInSharedCache, deleteFromSharedCache, clearSharedCacheByPrefix, isSharedCacheReady } from "../cache";
 import {
   getBandMembers,
   getBandMemberById,
@@ -255,6 +255,7 @@ export const bandRouter = router({
       if (member.password) return { success: false, message: "此成員已設定密碼，請輸入現有密碼" };
       await updateBandMember(input.memberId, { password: input.password }, member.bandId);
       deleteFromCache(CACHE_KEYS.BAND_MEMBERS(member.bandId));
+      await deleteFromSharedCache(CACHE_KEYS.BAND_MEMBERS(member.bandId));
       await clearLocalMemberSession(ctx.res, ctx.req);
       await issueLocalMemberSession(ctx.res, ctx.req, {
         memberId: member.id,
@@ -273,11 +274,26 @@ export const bandRouter = router({
       if (!band || band.isActive !== 1) return [];
       type MemberPublic = { id: number; name: string; instrument: string | null; color: string; hasPassword: boolean };
       const cacheKey = CACHE_KEYS.BAND_MEMBERS(input.bandId);
-      const cached = getFromCache<MemberPublic[]>(cacheKey);
-      if (cached) return cached;
+      const sharedCached = await getFromSharedCache<MemberPublic[]>(cacheKey);
+      if (sharedCached) {
+        setInCache(cacheKey, sharedCached);
+        return sharedCached;
+      }
+      const sharedCacheReady = await isSharedCacheReady();
+      if (!sharedCacheReady) {
+        const cached = getFromCache<MemberPublic[]>(cacheKey);
+        if (cached) return cached;
+      }
       return withInFlight(cacheKey, async () => {
-        const alreadyCached = getFromCache<MemberPublic[]>(cacheKey);
-        if (alreadyCached) return alreadyCached;
+        const sharedAlreadyCached = await getFromSharedCache<MemberPublic[]>(cacheKey);
+        if (sharedAlreadyCached) {
+          setInCache(cacheKey, sharedAlreadyCached);
+          return sharedAlreadyCached;
+        }
+        if (!sharedCacheReady) {
+          const alreadyCached = getFromCache<MemberPublic[]>(cacheKey);
+          if (alreadyCached) return alreadyCached;
+        }
         const members = await getBandMembers(input.bandId);
         const shaped = members.map(({ id, name, instrument, color, password }) => ({
           id,
@@ -287,6 +303,7 @@ export const bandRouter = router({
           hasPassword: !!password,
         }));
         setInCache(cacheKey, shaped);
+        await setInSharedCache(cacheKey, shaped);
         return shaped;
       });
     }),
@@ -296,13 +313,27 @@ export const bandRouter = router({
     .query(async ({ input, ctx }) => {
     const bandId = await resolveBandId(ctx, input?.bandId);
     type MemberPublic = { id: number; name: string; instrument: string | null; color: string; hasPassword: boolean };
-    const cached = getFromCache<MemberPublic[]>(CACHE_KEYS.BAND_MEMBERS(bandId));
-    if (cached) {
-      return cached;
+    const memberCacheKey = CACHE_KEYS.BAND_MEMBERS(bandId);
+    const sharedCached = await getFromSharedCache<MemberPublic[]>(memberCacheKey);
+    if (sharedCached) {
+      setInCache(memberCacheKey, sharedCached);
+      return sharedCached;
     }
-    return withInFlight(CACHE_KEYS.BAND_MEMBERS(bandId), async () => {
-      const alreadyCached = getFromCache<MemberPublic[]>(CACHE_KEYS.BAND_MEMBERS(bandId));
-      if (alreadyCached) return alreadyCached;
+    const sharedCacheReady = await isSharedCacheReady();
+    if (!sharedCacheReady) {
+      const cached = getFromCache<MemberPublic[]>(memberCacheKey);
+      if (cached) return cached;
+    }
+    return withInFlight(memberCacheKey, async () => {
+      const sharedAlreadyCached = await getFromSharedCache<MemberPublic[]>(memberCacheKey);
+      if (sharedAlreadyCached) {
+        setInCache(memberCacheKey, sharedAlreadyCached);
+        return sharedAlreadyCached;
+      }
+      if (!sharedCacheReady) {
+        const alreadyCached = getFromCache<MemberPublic[]>(memberCacheKey);
+        if (alreadyCached) return alreadyCached;
+      }
       const members = await getBandMembers(bandId);
       // Strip sensitive/redundant fields: replace password with hasPassword flag, remove createdAt/updatedAt
       const shaped = members.map(({ id, name, instrument, color, password }) => ({
@@ -313,6 +344,7 @@ export const bandRouter = router({
         hasPassword: !!password,
       }));
       setInCache(CACHE_KEYS.BAND_MEMBERS(bandId), shaped);
+      await setInSharedCache(memberCacheKey, shaped);
       return shaped;
     });
   }),
@@ -332,6 +364,7 @@ export const bandRouter = router({
       const { bandId: _inputBandId, ...member } = input;
       const result = await addBandMember(member, bandId);
       deleteFromCache(CACHE_KEYS.BAND_MEMBERS(bandId));
+      await deleteFromSharedCache(CACHE_KEYS.BAND_MEMBERS(bandId));
       const io = getIO();
       emitBandEvent(io, "member:added", bandId);
       return result;
@@ -353,6 +386,7 @@ export const bandRouter = router({
       const { id, bandId: _inputBandId, ...data } = input;
       const result = await updateBandMember(id, data, bandId);
       deleteFromCache(CACHE_KEYS.BAND_MEMBERS(bandId));
+      await deleteFromSharedCache(CACHE_KEYS.BAND_MEMBERS(bandId));
       const io = getIO();
       emitBandEvent(io, "member:updated", bandId);
       return result;
@@ -364,7 +398,9 @@ export const bandRouter = router({
       const bandId = await resolveBandId(ctx, input.bandId);
       const result = await deleteBandMember(input.id, bandId);
       deleteFromCache(CACHE_KEYS.BAND_MEMBERS(bandId));
+      await deleteFromSharedCache(CACHE_KEYS.BAND_MEMBERS(bandId));
       clearCacheByPrefix(`band:${bandId}:attendance:`);
+      await clearSharedCacheByPrefix(`band:${bandId}:attendance:`);
       const io = getIO();
       emitBandEvent(io, "member:deleted", bandId);
       return result;
@@ -384,16 +420,30 @@ export const bandRouter = router({
     const rangeKey = range.fromDate || range.toDate ? `${range.fromDate ?? ""}_${range.toDate ?? ""}` : null;
     const cacheKey = rangeKey ? CACHE_KEYS.BAND_EVENTS_RANGE(bandId, rangeKey) : CACHE_KEYS.BAND_EVENTS(bandId);
     type EventWithAttendance = BandEvent & { attendance: Record<string, string> };
-    const cached = getFromCache<EventWithAttendance[]>(cacheKey);
-    if (cached) {
-      return cached;
+    const sharedCached = await getFromSharedCache<EventWithAttendance[]>(cacheKey);
+    if (sharedCached) {
+      setInCache(cacheKey, sharedCached);
+      return sharedCached;
+    }
+    const sharedCacheReady = await isSharedCacheReady();
+    if (!sharedCacheReady) {
+      const cached = getFromCache<EventWithAttendance[]>(cacheKey);
+      if (cached) return cached;
     }
     return withInFlight(cacheKey, async () => {
-      const alreadyCached = getFromCache<EventWithAttendance[]>(cacheKey);
-      if (alreadyCached) return alreadyCached;
+      const sharedAlreadyCached = await getFromSharedCache<EventWithAttendance[]>(cacheKey);
+      if (sharedAlreadyCached) {
+        setInCache(cacheKey, sharedAlreadyCached);
+        return sharedAlreadyCached;
+      }
+      if (!sharedCacheReady) {
+        const alreadyCached = getFromCache<EventWithAttendance[]>(cacheKey);
+        if (alreadyCached) return alreadyCached;
+      }
       const events = await getBandEvents(bandId, range);
       if (events) {
         setInCache(cacheKey, events);
+        await setInSharedCache(cacheKey, events);
       }
       return events;
     });
@@ -427,6 +477,7 @@ export const bandRouter = router({
       const { bandId: _inputBandId, ...event } = input;
       const result = await addBandEvent(event, bandId);
       clearCacheByPrefix(`band:${bandId}:events`);
+      await clearSharedCacheByPrefix(`band:${bandId}:events`);
       const io = getIO();
       console.log('[Band Router] addEvent - io instance:', io ? 'exists' : 'null');
       if (io) {
@@ -480,6 +531,7 @@ export const bandRouter = router({
       const { id, bandId: _inputBandId, ...data } = input;
       const result = await updateBandEvent(id, data, bandId);
       clearCacheByPrefix(`band:${bandId}:events`);
+      await clearSharedCacheByPrefix(`band:${bandId}:events`);
       const io = getIO();
       emitBandEvent(io, "event:updated", bandId);
       
@@ -507,6 +559,8 @@ export const bandRouter = router({
       // 清除 EVENTS cache 和相關的 attendance cache
       clearCacheByPrefix(`band:${bandId}:events`);
       clearCacheByPrefix(`band:${bandId}:attendance:`);
+      await clearSharedCacheByPrefix(`band:${bandId}:events`);
+      await clearSharedCacheByPrefix(`band:${bandId}:attendance:`);
       const io = getIO();
       emitBandEvent(io, "event:deleted", bandId);
       enqueueBackgroundTask("event-deleted notification", async () => {
@@ -526,13 +580,21 @@ export const bandRouter = router({
     .input(z.object({ eventId: z.number(), bandId: z.number().int().positive().optional() }))
     .query(async ({ input, ctx }) => {
       const bandId = await resolveBandId(ctx, input.bandId);
-      const cached = getFromCache(CACHE_KEYS.BAND_ATTENDANCE(bandId, input.eventId));
-      if (cached) {
-        return cached;
+      const cacheKey = CACHE_KEYS.BAND_ATTENDANCE(bandId, input.eventId);
+      const sharedCached = await getFromSharedCache(cacheKey);
+      if (sharedCached) {
+        setInCache(cacheKey, sharedCached);
+        return sharedCached;
+      }
+      const sharedCacheReady = await isSharedCacheReady();
+      if (!sharedCacheReady) {
+        const cached = getFromCache(cacheKey);
+        if (cached) return cached;
       }
       const attendance = await getBandAttendance(input.eventId, bandId);
       if (attendance) {
-        setInCache(CACHE_KEYS.BAND_ATTENDANCE(bandId, input.eventId), attendance);
+        setInCache(cacheKey, attendance);
+        await setInSharedCache(cacheKey, attendance);
       }
       return attendance;
     }),
@@ -554,7 +616,9 @@ export const bandRouter = router({
       // Clear both attendance cache AND events cache so the next getEvents refetch
       // returns the updated attendance data instead of stale cached data.
       deleteFromCache(CACHE_KEYS.BAND_ATTENDANCE(bandId, input.eventId));
+      await deleteFromSharedCache(CACHE_KEYS.BAND_ATTENDANCE(bandId, input.eventId));
       clearCacheByPrefix(`band:${bandId}:events`);
+      await clearSharedCacheByPrefix(`band:${bandId}:events`);
       const io = getIO();
       emitBandEvent(io, "attendance:changed", bandId, {
         eventId: input.eventId,
@@ -591,8 +655,10 @@ export const bandRouter = router({
       const io = getIO();
       for (const eventId of eventIds) {
         deleteFromCache(CACHE_KEYS.BAND_ATTENDANCE(bandId, eventId));
+        await deleteFromSharedCache(CACHE_KEYS.BAND_ATTENDANCE(bandId, eventId));
       }
       clearCacheByPrefix(`band:${bandId}:events`);
+      await clearSharedCacheByPrefix(`band:${bandId}:events`);
       for (const change of input.changes) {
         emitBandEvent(io, "attendance:changed", bandId, change);
         queueAttendanceNotification({ ...change, bandId });
@@ -636,13 +702,21 @@ export const bandRouter = router({
     .input(z.object({ bandId: z.number().int().positive() }).optional())
     .query(async ({ input, ctx }) => {
     const bandId = await resolveBandId(ctx, input?.bandId);
-    const cached = getFromCache<BandHoliday[]>(CACHE_KEYS.BAND_HOLIDAYS(bandId));
-    if (cached) {
-      return cached;
+    const cacheKey = CACHE_KEYS.BAND_HOLIDAYS(bandId);
+    const sharedCached = await getFromSharedCache<BandHoliday[]>(cacheKey);
+    if (sharedCached) {
+      setInCache(cacheKey, sharedCached);
+      return sharedCached;
+    }
+    const sharedCacheReady = await isSharedCacheReady();
+    if (!sharedCacheReady) {
+      const cached = getFromCache<BandHoliday[]>(cacheKey);
+      if (cached) return cached;
     }
     const holidays = await getBandHolidays(bandId);
     if (holidays) {
-      setInCache(CACHE_KEYS.BAND_HOLIDAYS(bandId), holidays);
+      setInCache(cacheKey, holidays);
+      await setInSharedCache(cacheKey, holidays);
     }
     return holidays;
   }),
@@ -658,6 +732,7 @@ export const bandRouter = router({
     .mutation(async ({ input, ctx }) => {
       const resolvedBandId = await resolveBandId(ctx, input.bandId);
       deleteFromCache(CACHE_KEYS.BAND_HOLIDAYS(resolvedBandId));
+      await deleteFromSharedCache(CACHE_KEYS.BAND_HOLIDAYS(resolvedBandId));
       const { bandId: _inputBandId, ...holiday } = input;
       const result = await addBandHoliday(holiday, resolvedBandId);
       const io = getIO();

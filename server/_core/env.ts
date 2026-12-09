@@ -9,4 +9,5 @@ export const ENV = {
   forgeApiKey: process.env.BUILT_IN_FORGE_API_KEY ?? "",
   vapidPrivateKey: process.env.VAPID_PRIVATE_KEY ?? "",
   vapidPublicKey: process.env.VITE_VAPID_PUBLIC_KEY ?? "",
+  redisUrl: process.env.REDIS_URL ?? "",
 };

@@ -182,6 +182,7 @@ export const pushSubscriptions = mysqlTable("push_subscriptions", {
   bandId: int("bandId").notNull().default(1),
   userId: int("userId").notNull(),
   endpoint: text("endpoint").notNull(),
+  endpointHash: varchar("endpointHash", { length: 64 }).notNull(),
   auth: varchar("auth", { length: 255 }).notNull(),
   p256dh: varchar("p256dh", { length: 255 }).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
@@ -190,6 +191,7 @@ export const pushSubscriptions = mysqlTable("push_subscriptions", {
   // Index for userId lookup (get all subscriptions for a user)
   userIdIdx: index("push_subscriptions_user_id_idx").on(table.userId),
   bandUserIdx: index("push_subscriptions_band_user_idx").on(table.bandId, table.userId),
+  endpointHashUniqueIdx: uniqueIndex("push_subscriptions_endpoint_hash_uidx").on(table.endpointHash),
 }));
 
 export type PushSubscription = typeof pushSubscriptions.$inferSelect;

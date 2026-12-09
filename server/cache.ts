@@ -1,4 +1,6 @@
 import NodeCache from 'node-cache';
+import { createClient } from 'redis';
+import { ENV } from './_core/env';
 
 /**
  * S 級升級：內存緩存系統
@@ -13,6 +15,36 @@ import NodeCache from 'node-cache';
 // 創建緩存實例（5 分鐘 TTL）
 export const cache = new NodeCache({ stdTTL: 300, checkperiod: 60 });
 const inFlightRequests = new Map<string, Promise<unknown>>();
+type RedisClient = ReturnType<typeof createClient>;
+let redisClientPromise: Promise<RedisClient | null> | null = null;
+let redisUnavailable = false;
+
+async function getRedisClient(): Promise<RedisClient | null> {
+  if (!ENV.redisUrl || redisUnavailable) return null;
+  if (!redisClientPromise) {
+    redisClientPromise = (async () => {
+      const client = createClient({ url: ENV.redisUrl });
+      client.on('error', error => {
+        console.warn('[Redis cache] connection error:', error instanceof Error ? error.message : error);
+      });
+      try {
+        await client.connect();
+        console.log('[Redis cache] connected');
+        return client;
+      } catch (error) {
+        redisUnavailable = true;
+        console.warn('[Redis cache] unavailable; using local NodeCache fallback:', error instanceof Error ? error.message : error);
+        return null;
+      }
+    })();
+  }
+  return redisClientPromise;
+}
+
+/** True only when REDIS_URL is configured and the shared client is connected. */
+export async function isSharedCacheReady(): Promise<boolean> {
+  return (await getRedisClient()) !== null;
+}
 
 // 緩存鍵定義
 export const CACHE_KEYS = {
@@ -36,6 +68,53 @@ export const CACHE_KEYS = {
  */
 export function getFromCache<T>(key: string): T | undefined {
   return cache.get<T>(key);
+}
+
+/** Shared cache operations are intentionally async and optional so local development does not require Redis. */
+export async function getFromSharedCache<T>(key: string): Promise<T | undefined> {
+  const client = await getRedisClient();
+  if (!client) return undefined;
+  try {
+    const value = await client.get(key);
+    return value === null ? undefined : JSON.parse(value) as T;
+  } catch (error) {
+    console.warn('[Redis cache] read failed:', error instanceof Error ? error.message : error);
+    return undefined;
+  }
+}
+
+export async function setInSharedCache<T>(key: string, value: T, ttlSeconds = 300): Promise<void> {
+  const client = await getRedisClient();
+  if (!client) return;
+  try {
+    await client.set(key, JSON.stringify(value), { EX: ttlSeconds });
+  } catch (error) {
+    console.warn('[Redis cache] write failed:', error instanceof Error ? error.message : error);
+  }
+}
+
+export async function deleteFromSharedCache(key: string): Promise<void> {
+  const client = await getRedisClient();
+  if (!client) return;
+  try {
+    await client.del(key);
+  } catch (error) {
+    console.warn('[Redis cache] delete failed:', error instanceof Error ? error.message : error);
+  }
+}
+
+export async function clearSharedCacheByPrefix(prefix: string): Promise<void> {
+  const client = await getRedisClient();
+  if (!client) return;
+  try {
+    const keys: string[] = [];
+    for await (const key of client.scanIterator({ MATCH: `${prefix}*`, COUNT: 100 })) {
+      keys.push(key);
+    }
+    if (keys.length > 0) await client.del(keys);
+  } catch (error) {
+    console.warn('[Redis cache] prefix delete failed:', error instanceof Error ? error.message : error);
+  }
 }
 
 /**
