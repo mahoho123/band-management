@@ -65,9 +65,8 @@ describe("local-only multi-band workspace foundation", () => {
   });
 
   it("refreshes the management list before selecting a newly created Band", () => {
-    expect(home).toContain("onSuccess: async created =>");
-    expect(home).toContain("await bandManagementQuery.refetch();");
     expect(home).toContain("setSelectedManagementBandId(createdBandId);");
+    expect(home).toContain("utils.workspaces.manageList.invalidate()");
     expect(home).toContain('type="button"');
   });
 

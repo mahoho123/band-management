@@ -605,12 +605,110 @@ export default function Home() {
 
   const utils = trpc.useUtils();
   const switchWorkspaceMutation = trpc.workspaces.switch.useMutation();
-  const createWorkspaceMutation = trpc.workspaces.create.useMutation();
-  const renameWorkspaceMutation = trpc.workspaces.rename.useMutation();
-  const setWorkspaceActiveMutation = trpc.workspaces.setActive.useMutation();
-  const deleteWorkspaceMutation = trpc.workspaces.delete.useMutation();
-  const moveMemberMutation = trpc.workspaces.moveMember.useMutation();
-  const acknowledgeNotificationMutation = trpc.band.acknowledgeNotification.useMutation();
+  const createWorkspaceMutation = trpc.workspaces.create.useMutation({
+    onMutate: async input => {
+      await Promise.all([utils.workspaces.list.cancel(), utils.workspaces.manageList.cancel()]);
+      const previousList = utils.workspaces.list.getData();
+      const previousManageList = utils.workspaces.manageList.getData();
+      const optimistic = { ...input, id: optimisticMemberIdRef.current--, logoUrl: input.logoUrl ?? null, primaryColor: input.primaryColor ?? "#D4A017", isActive: 1, role: "owner" as const, membershipStatus: "active" as const };
+      utils.workspaces.list.setData(undefined, old => old ? [...old, optimistic] : [optimistic]);
+      utils.workspaces.manageList.setData(undefined, old => old ? [...old, optimistic] : [optimistic]);
+      return { previousList, previousManageList };
+    },
+    onError: (_error, _input, context) => {
+      utils.workspaces.list.setData(undefined, context?.previousList);
+      utils.workspaces.manageList.setData(undefined, context?.previousManageList);
+    },
+    onSettled: () => {
+      void utils.workspaces.list.invalidate();
+      void utils.workspaces.manageList.invalidate();
+    },
+  });
+  const renameWorkspaceMutation = trpc.workspaces.rename.useMutation({
+    onMutate: async input => {
+      await Promise.all([utils.workspaces.list.cancel(), utils.workspaces.manageList.cancel()]);
+      const previousList = utils.workspaces.list.getData();
+      const previousManageList = utils.workspaces.manageList.getData();
+      const update = <T extends { id: number; name: string }>(old: T[] | undefined) => old?.map(item => item.id === input.bandId ? { ...item, name: input.name } : item);
+      utils.workspaces.list.setData(undefined, old => update(old));
+      utils.workspaces.manageList.setData(undefined, old => update(old));
+      return { previousList, previousManageList };
+    },
+    onError: (_error, _input, context) => {
+      utils.workspaces.list.setData(undefined, context?.previousList);
+      utils.workspaces.manageList.setData(undefined, context?.previousManageList);
+    },
+    onSettled: () => {
+      void utils.workspaces.list.invalidate();
+      void utils.workspaces.manageList.invalidate();
+    },
+  });
+  const setWorkspaceActiveMutation = trpc.workspaces.setActive.useMutation({
+    onMutate: async input => {
+      await Promise.all([utils.workspaces.list.cancel(), utils.workspaces.manageList.cancel()]);
+      const previousList = utils.workspaces.list.getData();
+      const previousManageList = utils.workspaces.manageList.getData();
+      const update = <T extends { id: number; isActive: number }>(old: T[] | undefined) => old?.map(item => item.id === input.bandId ? { ...item, isActive: input.isActive ? 1 : 0 } : item);
+      utils.workspaces.list.setData(undefined, old => update(old));
+      utils.workspaces.manageList.setData(undefined, old => update(old));
+      return { previousList, previousManageList };
+    },
+    onError: (_error, _input, context) => {
+      utils.workspaces.list.setData(undefined, context?.previousList);
+      utils.workspaces.manageList.setData(undefined, context?.previousManageList);
+    },
+    onSettled: () => {
+      void utils.workspaces.list.invalidate();
+      void utils.workspaces.manageList.invalidate();
+    },
+  });
+  const deleteWorkspaceMutation = trpc.workspaces.delete.useMutation({
+    onMutate: async input => {
+      await Promise.all([utils.workspaces.list.cancel(), utils.workspaces.manageList.cancel()]);
+      const previousList = utils.workspaces.list.getData();
+      const previousManageList = utils.workspaces.manageList.getData();
+      utils.workspaces.list.setData(undefined, old => old?.filter(item => item.id !== input.bandId));
+      utils.workspaces.manageList.setData(undefined, old => old?.filter(item => item.id !== input.bandId));
+      return { previousList, previousManageList };
+    },
+    onError: (_error, _input, context) => {
+      utils.workspaces.list.setData(undefined, context?.previousList);
+      utils.workspaces.manageList.setData(undefined, context?.previousManageList);
+    },
+    onSettled: () => {
+      void utils.workspaces.list.invalidate();
+      void utils.workspaces.manageList.invalidate();
+    },
+  });
+  const moveMemberMutation = trpc.workspaces.moveMember.useMutation({
+    onMutate: async input => {
+      await utils.workspaces.memberDirectory.cancel();
+      const previousDirectory = utils.workspaces.memberDirectory.getData();
+      const targetBand = workspacesQuery.data?.find(workspace => workspace.id === input.targetBandId);
+      utils.workspaces.memberDirectory.setData(undefined, old => old?.map(member => member.id === input.memberId ? { ...member, bandId: input.targetBandId, bandName: targetBand?.name ?? member.bandName } : member));
+      return { previousDirectory };
+    },
+    onError: (_error, _input, context) => {
+      utils.workspaces.memberDirectory.setData(undefined, context?.previousDirectory);
+    },
+    onSettled: () => {
+      void utils.workspaces.memberDirectory.invalidate();
+      void utils.workspaces.list.invalidate();
+    },
+  });
+  const acknowledgeNotificationMutation = trpc.band.acknowledgeNotification.useMutation({
+    onMutate: async ({ id }) => {
+      await utils.band.getUnreadNotifications.cancel();
+      const previous = utils.band.getUnreadNotifications.getData();
+      utils.band.getUnreadNotifications.setData(undefined, old => old?.filter(notification => notification.id !== id));
+      return { previous };
+    },
+    onError: (_error, _input, context) => {
+      utils.band.getUnreadNotifications.setData(undefined, context?.previous);
+      showToast("更新通知狀態失敗，已還原畫面", "error");
+    },
+    onSettled: () => void utils.band.getUnreadNotifications.invalidate(),
+  });
   const optimisticEventIdRef = useRef(-1);
   const optimisticMemberIdRef = useRef(-1);
   const optimisticHolidayIdRef = useRef(-1);
@@ -1137,12 +1235,6 @@ export default function Home() {
     void bandManagementQuery.refetch();
   };
 
-  const refreshWorkspaceManagement = () => {
-    void bandManagementQuery.refetch();
-    void workspacesQuery.refetch();
-    void memberDirectoryQuery.refetch();
-  };
-
   const handleCreateWorkspace = (event: React.FormEvent) => {
     event.preventDefault();
     const name = newBandName.trim();
@@ -1154,12 +1246,9 @@ export default function Home() {
     createWorkspaceMutation.mutate(
       { name, slug, logoUrl: null, primaryColor: "#D4A017" },
       {
-        onSuccess: async created => {
+        onSuccess: created => {
           setNewBandName("");
           setNewBandSlug("");
-          // Refresh first so the new owner membership is visible before selecting it.
-          await bandManagementQuery.refetch();
-          await workspacesQuery.refetch();
           const createdBandId = created?.id ?? activeBandId;
           setSelectedManagementBandId(createdBandId);
           setMemberTargetBandId(createdBandId);
@@ -1178,7 +1267,6 @@ export default function Home() {
       {
         onSuccess: () => {
           showToast("Band 名稱已更新", "success");
-          refreshWorkspaceManagement();
         },
         onError: error => showToast(error.message || "更新 Band 名稱失敗", "error"),
       },
@@ -1191,7 +1279,6 @@ export default function Home() {
       {
         onSuccess: () => {
           showToast(isActive ? "Band 已啟用" : "Band 已停用", "success");
-          refreshWorkspaceManagement();
         },
         onError: error => showToast(error.message || "更新 Band 狀態失敗", "error"),
       },
@@ -1212,7 +1299,6 @@ export default function Home() {
             setSelectedManagementBandId(activeBandId === bandId ? 1 : activeBandId);
           }
           showToast("Band 已刪除", "success");
-          refreshWorkspaceManagement();
         },
         onError: error => showToast(error.message || "刪除 Band 失敗", "error"),
       },
@@ -1231,9 +1317,6 @@ export default function Home() {
         onSuccess: () => {
           setSelectedBandMemberId(null);
           showToast("會員所屬 Band 已更新", "success");
-          void memberDirectoryQuery.refetch();
-          void utils.band.getMembers.invalidate();
-          void workspacesQuery.refetch();
         },
         onError: error => showToast(error.message || "更新會員 Band 失敗", "error"),
       },
