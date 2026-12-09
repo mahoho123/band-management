@@ -60,6 +60,7 @@ interface Member {
   instrument: string;
   color: string;
   password: string;
+  avatarUrl?: string | null;
 }
 
 interface BandEvent {
@@ -501,25 +502,87 @@ const TYPE_CONFIG = {
 };
 
 const MEMBER_COLORS = [
-  "blue",
-  "purple",
-  "green",
-  "red",
-  "yellow",
-  "pink",
-  "indigo",
-  "orange",
+  "blue", "violet", "green", "red", "yellow", "pink", "indigo", "orange",
+  "teal", "cyan", "sky", "lime", "emerald", "rose", "fuchsia", "slate",
+  "brown", "navy",
 ];
 const COLOR_MAP: Record<string, string> = {
   blue: "bg-amber-500",
-  purple: "bg-amber-500",
+  violet: "bg-violet-600",
   green: "bg-green-500",
   red: "bg-red-500",
   yellow: "bg-yellow-500",
   pink: "bg-pink-500",
   indigo: "bg-indigo-500",
   orange: "bg-orange-500",
+  teal: "bg-teal-600",
+  cyan: "bg-cyan-600",
+  sky: "bg-sky-600",
+  lime: "bg-lime-600",
+  emerald: "bg-emerald-600",
+  rose: "bg-rose-600",
+  fuchsia: "bg-fuchsia-600",
+  slate: "bg-slate-600",
+  brown: "bg-stone-700",
+  navy: "bg-blue-900",
 };
+const COLOR_HEX: Record<string, string> = {
+  blue: "#f59e0b", violet: "#7c3aed", green: "#16a34a", red: "#dc2626",
+  yellow: "#ca8a04", pink: "#db2777", indigo: "#4f46e5", orange: "#ea580c",
+  teal: "#0f766e", cyan: "#0891b2", sky: "#0284c7", lime: "#65a30d",
+  emerald: "#059669", rose: "#e11d48", fuchsia: "#c026d3", slate: "#475569",
+  brown: "#78350f", navy: "#1e3a8a",
+};
+
+async function compressAvatarImage(file: File): Promise<string> {
+  if (!file.type.startsWith("image/")) throw new Error("請選擇圖片檔案");
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = objectUrl;
+    await new Promise<void>((resolve, reject) => {
+      image.onload = () => resolve();
+      image.onerror = () => reject(new Error("圖片讀取失敗"));
+    });
+    const canvas = document.createElement("canvas");
+    canvas.width = 200;
+    canvas.height = 200;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("瀏覽器不支援圖片處理");
+    const side = Math.min(image.naturalWidth, image.naturalHeight);
+    const sx = (image.naturalWidth - side) / 2;
+    const sy = (image.naturalHeight - side) / 2;
+    context.drawImage(image, sx, sy, side, side, 0, 0, 200, 200);
+    const type = "image/webp";
+    for (let quality = 0.86; quality >= 0.18; quality -= 0.08) {
+      const dataUrl = canvas.toDataURL(type, quality);
+      const bytes = Math.ceil((dataUrl.length - dataUrl.indexOf(",") - 1) * 3 / 4);
+      if (bytes <= 100 * 1024) return dataUrl;
+    }
+    const fallback = canvas.toDataURL("image/jpeg", 0.5);
+    const fallbackBytes = Math.ceil((fallback.length - fallback.indexOf(",") - 1) * 3 / 4);
+    if (fallbackBytes > 100 * 1024) throw new Error("圖片無法壓縮至 100KB 以內");
+    return fallback;
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+function MemberAvatar({
+  member,
+  className,
+}: {
+  member: { name: string; color: string; avatarUrl?: string | null };
+  className: string;
+}) {
+  const hasImage = Boolean(member.avatarUrl);
+  const customColor = !hasImage && member.color.startsWith("#") ? { backgroundColor: member.color } : undefined;
+  return (
+    <div className={`flex shrink-0 items-center justify-center overflow-hidden text-white ${hasImage ? "bg-gray-100" : (COLOR_MAP[member.color] || "bg-amber-500")} ${className}`} style={customColor}>
+      {hasImage ? <img src={member.avatarUrl!} alt={`${member.name} 頭像`} className="h-full w-full object-cover" loading="lazy" /> : member.name.charAt(0)}
+    </div>
+  );
+}
 
 // ============================================
 // TOAST COMPONENT
@@ -861,6 +924,7 @@ export default function Home() {
         name: input.name,
         instrument: input.instrument ?? null,
         color: input.color ?? "blue",
+        avatarUrl: input.avatarDataUrl ?? null,
         hasPassword: Boolean(input.password),
       };
       utils.band.getMembers.setData(undefined, oldMembers =>
@@ -896,6 +960,10 @@ export default function Home() {
                     ? input.instrument
                     : member.instrument,
                 color: input.color !== undefined ? input.color : member.color,
+                avatarUrl:
+                  input.avatarDataUrl !== undefined
+                    ? input.avatarDataUrl
+                    : member.avatarUrl,
                 hasPassword:
                   input.password !== undefined
                     ? Boolean(input.password)
@@ -1201,6 +1269,8 @@ export default function Home() {
   >("incomplete");
   const [selectedEventId, setSelectedEventId] = useState<number | null>(null);
   const [selectedRegColor, setSelectedRegColor] = useState("blue");
+  const [selectedRegAvatar, setSelectedRegAvatar] = useState<string | null>(null);
+  const [isAvatarProcessing, setIsAvatarProcessing] = useState(false);
 
   // 月份/年份選擇器狀態
   const [showMonthPicker, setShowMonthPicker] = useState(false);
@@ -1947,7 +2017,7 @@ export default function Home() {
       return showToast("兩次輸入的密碼不一致", "error");
     if (membersQuery.data?.some(m => m.name === regName.trim()))
       return showToast("此名稱已被使用", "error");
-    if (addMemberMutation.isPending) return;
+    if (addMemberMutation.isPending || isAvatarProcessing) return;
 
     addMemberMutation.mutate(
       {
@@ -1955,6 +2025,7 @@ export default function Home() {
         instrument: regInstrument.trim(),
         color: selectedRegColor,
         password: regPassword,
+        avatarDataUrl: selectedRegAvatar,
       },
       {
         onSuccess: () => {
@@ -1963,6 +2034,7 @@ export default function Home() {
           setRegPassword("");
           setRegConfirm("");
           setSelectedRegColor("blue");
+          setSelectedRegAvatar(null);
           setShowRegisterModal(false);
           showToast(`${regName} 已註冊！`, "success");
           setShowLoginModal(true);
@@ -1970,6 +2042,18 @@ export default function Home() {
         },
       }
     );
+  };
+
+  const handleRegisterAvatarChange = async (file?: File) => {
+    if (!file) return;
+    setIsAvatarProcessing(true);
+    try {
+      setSelectedRegAvatar(await compressAvatarImage(file));
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "頭像處理失敗", "error");
+    } finally {
+      setIsAvatarProcessing(false);
+    }
   };
 
   // ============================================
@@ -3267,16 +3351,56 @@ export default function Home() {
                 <label className="block text-sm sm:text-base md:text-lg font-medium text-gray-700 mb-1.5 sm:mb-2">
                   選擇頭像顏色
                 </label>
-                <div className="flex gap-1 sm:gap-1.5 md:gap-2 flex-wrap">
+                <div className="flex max-w-full flex-wrap gap-2 sm:gap-2.5">
                   {MEMBER_COLORS.map(color => (
                     <button
                       key={color}
                       type="button"
                       onClick={() => setSelectedRegColor(color)}
-                      className={`w-6 h-6 sm:w-7 sm:h-7 md:w-8 md:h-8 rounded-full ${COLOR_MAP[color]} transition-all ${selectedRegColor === color ? "ring-2 ring-offset-1 sm:ring-offset-2 ring-amber-400" : ""}`}
+                      aria-label={`選擇${color}色`}
+                      className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full ${COLOR_MAP[color]} transition-all ${selectedRegColor === color ? "ring-2 ring-offset-1 sm:ring-offset-2 ring-amber-400" : ""}`}
                     />
                   ))}
+                  <label className={`relative flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-2 border-dashed border-amber-500 bg-white text-amber-700 ${selectedRegColor.startsWith("#") ? "ring-2 ring-offset-1 ring-amber-400" : ""}`} title="自訂顏色（調色盤）">
+                    <i className="fas fa-palette text-xs" />
+                    <input
+                      type="color"
+                      value={selectedRegColor.startsWith("#") ? selectedRegColor : "#f59e0b"}
+                      onChange={e => setSelectedRegColor(e.target.value)}
+                      className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                      aria-label="自訂顏色（調色盤）"
+                    />
+                  </label>
                 </div>
+                <div className="mt-3 flex flex-wrap items-center gap-3">
+                  <div
+                    className={`flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full text-lg font-bold text-white shadow-sm ${selectedRegAvatar ? "bg-gray-100" : (COLOR_MAP[selectedRegColor] || "bg-amber-500")}`}
+                    style={!selectedRegAvatar && selectedRegColor.startsWith("#") ? { backgroundColor: selectedRegColor } : undefined}
+                  >
+                    {selectedRegAvatar ? <img src={selectedRegAvatar} alt="頭像預覽" className="h-full w-full object-cover" /> : (regName.trim().charAt(0) || "?")}
+                  </div>
+                  <label className="cursor-pointer rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-800 hover:bg-amber-100">
+                    <i className="fas fa-image mr-1.5" />
+                    {isAvatarProcessing ? "處理圖片中…" : "上傳自訂頭像圖片"}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/gif"
+                      capture="environment"
+                      disabled={isAvatarProcessing}
+                      onChange={e => {
+                        void handleRegisterAvatarChange(e.target.files?.[0]);
+                        e.currentTarget.value = "";
+                      }}
+                      className="hidden"
+                    />
+                  </label>
+                  {selectedRegAvatar && (
+                    <button type="button" onClick={() => setSelectedRegAvatar(null)} className="text-sm text-red-600 underline underline-offset-2">
+                      清除圖片
+                    </button>
+                  )}
+                </div>
+                <p className="mt-1 text-xs text-gray-500">圖片會自動置中裁切為 200×200px，並壓縮至 100KB 以內。</p>
               </div>
               <div>
                 <label className="block text-sm sm:text-base md:text-lg font-medium text-gray-700 mb-1.5 sm:mb-2">
@@ -3302,7 +3426,7 @@ export default function Home() {
                   value={regConfirm}
                   onChange={e => setRegConfirm(e.target.value)}
                   className="w-full px-3 sm:px-4 py-2 sm:py-2.5 md:py-3 border border-gray-300 rounded-lg sm:rounded-xl focus:ring-2 focus:ring-amber-400 outline-none text-sm sm:text-base md:text-lg"
-                  placeholder="冊次輸入密碼"
+                  placeholder="再次輸入密碼"
                 />
               </div>
               <button
@@ -3995,11 +4119,9 @@ export default function Home() {
                                             attendance[String(m.id)] === "going"
                                         )
                                         .map(member => (
-                                          <div
-                                            key={member.id}
-                                            className="text-xs text-green-700 font-medium"
-                                          >
-                                            {member.name}
+                                          <div key={member.id} className="flex items-center gap-1.5 text-xs text-green-700 font-medium">
+                                            <MemberAvatar member={member} className="h-5 w-5 rounded-full text-[9px]" />
+                                            <span>{member.name}</span>
                                           </div>
                                         ))
                                     )}
@@ -4033,11 +4155,9 @@ export default function Home() {
                                             "not-going"
                                         )
                                         .map(member => (
-                                          <div
-                                            key={member.id}
-                                            className="text-xs text-red-700 font-medium"
-                                          >
-                                            {member.name}
+                                          <div key={member.id} className="flex items-center gap-1.5 text-xs text-red-700 font-medium">
+                                            <MemberAvatar member={member} className="h-5 w-5 rounded-full text-[9px]" />
+                                            <span>{member.name}</span>
                                           </div>
                                         ))
                                     )}
@@ -4071,11 +4191,9 @@ export default function Home() {
                                             "unknown"
                                         )
                                         .map(member => (
-                                          <div
-                                            key={member.id}
-                                            className="text-xs text-gray-700 font-medium"
-                                          >
-                                            {member.name}
+                                          <div key={member.id} className="flex items-center gap-1.5 text-xs text-gray-700 font-medium">
+                                            <MemberAvatar member={member} className="h-5 w-5 rounded-full text-[9px]" />
+                                            <span>{member.name}</span>
                                           </div>
                                         ))
                                     )}
@@ -4105,11 +4223,7 @@ export default function Home() {
                                 className="flex min-w-0 flex-wrap items-center justify-between gap-3 p-3 bg-gray-50 rounded-lg"
                               >
                                 <div className="flex min-w-0 flex-1 items-center gap-2">
-                                  <div
-                                    className={`w-8 h-8 rounded-full ${COLOR_MAP[member.color] || "bg-amber-500"} flex items-center justify-center text-white font-bold text-xs`}
-                                  >
-                                    {member.name.charAt(0)}
-                                  </div>
+                                  <MemberAvatar member={member} className="h-8 w-8 rounded-full font-bold text-xs" />
                                   <div className="min-w-0 flex-1">
                                     <span className="break-words text-sm font-medium text-gray-800">
                                       {member.name}
@@ -5492,11 +5606,7 @@ export default function Home() {
                     >
                       <div className="flex items-start justify-between">
                         <div className="flex items-center gap-3">
-                          <div
-                            className={`w-12 h-12 rounded-xl ${COLOR_MAP[member.color] || "bg-amber-500"} flex items-center justify-center text-white font-bold text-lg shadow-sm`}
-                          >
-                            {member.name.charAt(0)}
-                          </div>
+                          <MemberAvatar member={member} className="h-12 w-12 rounded-xl font-bold text-lg shadow-sm" />
                           <div>
                             <h4 className="font-bold text-gray-800">
                               {member.name}

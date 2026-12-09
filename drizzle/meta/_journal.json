@@ -155,6 +155,13 @@
       "when": 1796828598680,
       "tag": "0021_superb_malcolm_colcord",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "5",
+      "when": 1796846564507,
+      "tag": "0022_fat_valkyrie",
+      "breakpoints": true
     }
   ]
 }

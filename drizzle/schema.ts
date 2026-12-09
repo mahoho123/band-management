@@ -85,6 +85,7 @@ export const bandMembers = mysqlTable("band_members", {
   name: varchar("name", { length: 255 }).notNull(),
   instrument: varchar("instrument", { length: 255 }),
   color: varchar("color", { length: 50 }).default("blue").notNull(),
+  avatarUrl: text("avatarUrl"),
   password: varchar("password", { length: 255 }).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),

@@ -26,6 +26,34 @@ if (typeof document !== 'undefined') {
   // 為所有 touchstart 事件添加 passive 監聽，提升滾動性能
   document.addEventListener('touchstart', () => {}, { passive: true });
 
+  // 全站即時按壓回饋：只改 DOM attribute，不觸發 React state、重繪或網絡請求。
+  // 因此即使寫入按鈕隨後進入 disabled/loading，使用者仍會即刻看到已收到點擊。
+  const feedbackTimers = new WeakMap<Element, number>();
+  const clearFeedback = (element: Element) => {
+    element.removeAttribute('data-pressing');
+    const timer = feedbackTimers.get(element);
+    if (timer) window.clearTimeout(timer);
+    feedbackTimers.delete(element);
+  };
+  const handlePointerDown = (event: PointerEvent) => {
+    const element = (event.target as Element | null)?.closest<HTMLElement>(
+      'button, a[href], [role="button"], input[type="button"], input[type="submit"], input[type="reset"]',
+    );
+    if (!element || element.hasAttribute('disabled') || element.getAttribute('aria-disabled') === 'true') return;
+    element.setAttribute('data-pressing', 'true');
+    const timer = window.setTimeout(() => clearFeedback(element), 180);
+    feedbackTimers.set(element, timer);
+  };
+  const handlePointerEnd = (event: PointerEvent) => {
+    const element = (event.target as Element | null)?.closest<HTMLElement>(
+      'button, a[href], [role="button"], input[type="button"], input[type="submit"], input[type="reset"]',
+    );
+    if (element) clearFeedback(element);
+  };
+  document.addEventListener('pointerdown', handlePointerDown, { capture: true, passive: true });
+  document.addEventListener('pointerup', handlePointerEnd, { capture: true, passive: true });
+  document.addEventListener('pointercancel', handlePointerEnd, { capture: true, passive: true });
+
 }
 
 const queryClient = new QueryClient({

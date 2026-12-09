@@ -46,6 +46,8 @@ import {
 } from "../db";
 import { getBand, getBandMembership } from "../workspaceDb";
 import { requireBandPermission } from "../permissions";
+import { storagePut } from "../storage";
+import { randomUUID } from "node:crypto";
 
 // ============================================
 // HELPER FUNCTIONS
@@ -130,6 +132,23 @@ function normalizeEventRange(input?: { month?: string; fromDate?: string; toDate
     return { fromDate: `${input.month}-01`, toDate: `${input.month}-${String(lastDay).padStart(2, "0")}` };
   }
   return { fromDate: input?.fromDate, toDate: input?.toDate };
+}
+
+async function storeAvatarDataUrl(dataUrl: string, bandId: number): Promise<string> {
+  const match = dataUrl.match(/^data:image\/(jpeg|webp);base64,(.+)$/);
+  if (!match) throw new TRPCError({ code: "BAD_REQUEST", message: "頭像只支援 JPEG 或 WebP 圖片" });
+  const extension = match[1] === "webp" ? "webp" : "jpg";
+  const contentType = extension === "webp" ? "image/webp" : "image/jpeg";
+  const bytes = Buffer.from(match[2], "base64");
+  if (bytes.length === 0 || bytes.length > 100 * 1024) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "頭像圖片必須為 100KB 以內" });
+  }
+  const { url } = await storagePut(
+    `band-${bandId}/member-avatars/${randomUUID()}.${extension}`,
+    bytes,
+    contentType,
+  );
+  return url;
 }
 
 export const bandRouter = router({
@@ -314,7 +333,7 @@ export const bandRouter = router({
     .query(async ({ input }) => {
       const band = await getBand(input.bandId);
       if (!band || band.isActive !== 1) return [];
-      type MemberPublic = { id: number; name: string; instrument: string | null; color: string; hasPassword: boolean };
+      type MemberPublic = { id: number; name: string; instrument: string | null; color: string; avatarUrl: string | null; hasPassword: boolean };
       const cacheKey = CACHE_KEYS.BAND_MEMBERS(input.bandId);
       const sharedCached = await getFromSharedCache<MemberPublic[]>(cacheKey);
       if (sharedCached) {
@@ -337,11 +356,12 @@ export const bandRouter = router({
           if (alreadyCached) return alreadyCached;
         }
         const members = await getBandMembers(input.bandId);
-        const shaped = members.map(({ id, name, instrument, color, password }) => ({
+        const shaped = members.map(({ id, name, instrument, color, avatarUrl, password }) => ({
           id,
           name,
           instrument: instrument ?? null,
           color,
+          avatarUrl: avatarUrl ?? null,
           hasPassword: !!password,
         }));
         setInCache(cacheKey, shaped);
@@ -355,7 +375,7 @@ export const bandRouter = router({
     .query(async ({ input, ctx }) => {
     const bandId = await resolveBandId(ctx, input?.bandId);
     await requireBandPermission(ctx, bandId, "members.view");
-    type MemberPublic = { id: number; name: string; instrument: string | null; color: string; hasPassword: boolean };
+    type MemberPublic = { id: number; name: string; instrument: string | null; color: string; avatarUrl: string | null; hasPassword: boolean };
     const memberCacheKey = CACHE_KEYS.BAND_MEMBERS(bandId);
     const sharedCached = await getFromSharedCache<MemberPublic[]>(memberCacheKey);
     if (sharedCached) {
@@ -379,11 +399,12 @@ export const bandRouter = router({
       }
       const members = await getBandMembers(bandId);
       // Strip sensitive/redundant fields: replace password with hasPassword flag, remove createdAt/updatedAt
-      const shaped = members.map(({ id, name, instrument, color, password }) => ({
+      const shaped = members.map(({ id, name, instrument, color, avatarUrl, password }) => ({
         id,
         name,
         instrument: instrument ?? null,
         color,
+        avatarUrl: avatarUrl ?? null,
         hasPassword: !!password,
       }));
       setInCache(CACHE_KEYS.BAND_MEMBERS(bandId), shaped);
@@ -399,14 +420,16 @@ export const bandRouter = router({
         instrument: z.string().optional(),
         color: z.string().default("blue"),
         password: z.string(),
+        avatarDataUrl: z.string().nullable().optional(),
         bandId: z.number().int().positive().optional(),
       })
     )
     .mutation(async ({ input, ctx }) => {
       const bandId = await resolveBandId(ctx, input.bandId);
       await requireBandPermission(ctx, bandId, "members.create");
-      const { bandId: _inputBandId, ...member } = input;
-      const result = await addBandMember(member, bandId);
+      const { bandId: _inputBandId, avatarDataUrl, ...member } = input;
+      const avatarUrl = avatarDataUrl ? await storeAvatarDataUrl(avatarDataUrl, bandId) : null;
+      const result = await addBandMember({ ...member, avatarUrl }, bandId);
       deleteFromCache(CACHE_KEYS.BAND_MEMBERS(bandId));
       await deleteFromSharedCache(CACHE_KEYS.BAND_MEMBERS(bandId));
       const io = getIO();
@@ -422,14 +445,20 @@ export const bandRouter = router({
         instrument: z.string().optional(),
         color: z.string().optional(),
         password: z.string().optional(),
+        avatarDataUrl: z.string().nullable().optional(),
         bandId: z.number().int().positive().optional(),
       })
     )
     .mutation(async ({ input, ctx }) => {
       const bandId = await resolveBandId(ctx, input.bandId);
       await requireBandPermission(ctx, bandId, "members.edit");
-      const { id, bandId: _inputBandId, ...data } = input;
-      const result = await updateBandMember(id, data, bandId);
+      const { id, bandId: _inputBandId, avatarDataUrl, ...data } = input;
+      const avatarUrl = avatarDataUrl === undefined
+        ? undefined
+        : avatarDataUrl === null
+          ? null
+          : await storeAvatarDataUrl(avatarDataUrl, bandId);
+      const result = await updateBandMember(id, { ...data, ...(avatarUrl !== undefined ? { avatarUrl } : {}) }, bandId);
       deleteFromCache(CACHE_KEYS.BAND_MEMBERS(bandId));
       await deleteFromSharedCache(CACHE_KEYS.BAND_MEMBERS(bandId));
       const io = getIO();

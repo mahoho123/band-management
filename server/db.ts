@@ -104,6 +104,7 @@ export async function getBandMembers(bandId = 1) {
     name: bandMembers.name,
     instrument: bandMembers.instrument,
     color: bandMembers.color,
+    avatarUrl: bandMembers.avatarUrl,
     password: bandMembers.password,
   }).from(bandMembers).where(eq(bandMembers.bandId, bandId));
 }
