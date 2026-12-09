@@ -119,4 +119,15 @@ describe("local-only multi-band workspace foundation", () => {
     expect(realtimeSync).toContain("member:transferred");
     expect(realtimeSync).toContain("getLoginMembers");
   });
+
+  it("requires an explicit login Band before loading its member list", () => {
+    expect(home).toContain("useState<number>(0)");
+    expect(home).toContain("useState(false)");
+    expect(home).toContain("enabled: loginBandSelected && loginBandId > 0");
+    expect(home).toContain("setMemberLoginState(null);");
+    expect(home).toContain("setMemberPasswordVisible(false);");
+    expect(home).toContain("setLoginBandId(0);");
+    expect(home).toContain("setLoginBandSelected(false);");
+    expect(home).toContain("loginMembersQuery.isLoading || loginMembersQuery.isFetching");
+  });
 });

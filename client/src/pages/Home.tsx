@@ -559,14 +559,10 @@ export default function Home() {
     staleTime: 0,
     refetchOnWindowFocus: true,
   });
-  const [loginBandId, setLoginBandId] = useState<number>(() => {
-    const saved = localStorage.getItem("bandLastLoginBandId") ?? sessionStorage.getItem("bandActiveBandId");
-    const parsed = saved ? Number(saved) : 1;
-    return Number.isInteger(parsed) && parsed > 0 ? parsed : 1;
-  });
-  const [loginBandSelected, setLoginBandSelected] = useState(() => Boolean(
-    localStorage.getItem("bandLastLoginBandId") || sessionStorage.getItem("bandActiveBandId"),
-  ));
+  // 登入頁每次都要求重新選擇 Band，避免沿用上一個 session 的成員清單。
+  // 專屬網址仍會在下方 effect 中按 URL 明確選取對應 Band。
+  const [loginBandId, setLoginBandId] = useState<number>(0);
+  const [loginBandSelected, setLoginBandSelected] = useState(false);
   const loginBandsQuery = trpc.workspaces.loginList.useQuery(undefined, {
     staleTime: 0,
     refetchOnWindowFocus: true,
@@ -574,9 +570,10 @@ export default function Home() {
   const loginMembersQuery = trpc.band.getLoginMembers.useQuery(
     { bandId: loginBandId || 1 },
     {
-      enabled: loginBandSelected && (!bandSlug || Boolean(loginBandsQuery.data?.some(band => band.slug === bandSlug))),
+      enabled: loginBandSelected && loginBandId > 0 && (!bandSlug || Boolean(loginBandsQuery.data?.some(band => band.slug === bandSlug))),
       staleTime: 0,
       refetchOnWindowFocus: true,
+      refetchOnMount: true,
     }
   );
   const loginBandName = bandSlug
@@ -1435,21 +1432,29 @@ export default function Home() {
       setMemberPasswordVisible(false);
       return;
     }
-    if (available.length > 0 && !available.some(band => band.id === loginBandId)) {
+    if (available.length > 0 && loginBandId > 0 && !available.some(band => band.id === loginBandId)) {
       setLoginBandId(available[0].id);
       setLoginBandSelected(false);
-    }
-    if (available.length > 0 && !bandSlug && !loginBandSelected && loginBandId === 1 && !available.some(band => band.id === 1)) {
-      setLoginBandId(available[0].id);
     }
   }, [bandSlug, loginBandId, loginBandSelected, loginBandsQuery.data]);
 
   const handleLoginBandChange = (bandId: number) => {
+    if (!Number.isInteger(bandId) || bandId <= 0) {
+      setLoginBandId(0);
+      setLoginBandSelected(false);
+      setMemberLoginState(null);
+      setMemberPasswordVisible(false);
+      return;
+    }
     if (bandId === loginBandId && loginBandSelected) return;
+    const previousBandId = loginBandId;
     setLoginBandId(bandId);
     setLoginBandSelected(true);
     setMemberLoginState(null);
     setMemberPasswordVisible(false);
+    if (previousBandId > 0 && previousBandId !== bandId) {
+      void utils.band.getLoginMembers.invalidate({ bandId: previousBandId });
+    }
     sessionStorage.setItem("bandActiveBandId", String(bandId));
   };
 
@@ -1910,6 +1915,10 @@ export default function Home() {
     });
     setCurrentUser(null);
     sessionStorage.removeItem("bandCurrentUser");
+    setLoginBandId(0);
+    setLoginBandSelected(false);
+    setMemberLoginState(null);
+    setMemberPasswordVisible(false);
     showToast("已登出", "info");
     setShowLoginModal(true);
   };
@@ -3181,7 +3190,7 @@ export default function Home() {
                       <div className="font-semibold text-amber-900 text-sm sm:text-base">{loginBandName}</div>
                     </div>
                     <div className="space-y-1.5 sm:space-y-2 max-h-48 sm:max-h-64 overflow-y-auto mb-2 sm:mb-4">
-                      {loginMembersQuery.isLoading ? (
+                      {loginMembersQuery.isLoading || loginMembersQuery.isFetching ? (
                         <p className="text-center text-gray-500 py-4 text-sm">正在載入此 Band 成員…</p>
                       ) : (loginMembersQuery.data || []).length === 0 ? (
                         <p className="text-center text-gray-500 py-4 sm:py-6 text-sm sm:text-base md:text-lg">
