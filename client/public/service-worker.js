@@ -3,7 +3,7 @@
 // 功能：Web Push 通知 + 離線緩存 + 自動更新
 // ============================================================
 
-const CACHE_NAME = 'adagio-sw-v2';
+const CACHE_NAME = 'adagio-sw-v3';
 
 // ── 安裝：預緩存核心資源，確保離線也能啟動 ──
 self.addEventListener('install', (event) => {

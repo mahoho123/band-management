@@ -1,6 +1,7 @@
 import { trpc } from "@/lib/trpc";
+import { persistOfflineQuery, restoreOfflineQueryCache } from "@/lib/offlineCache";
 import { UNAUTHED_ERR_MSG } from '@shared/const';
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { httpBatchLink, TRPCClientError } from "@trpc/client";
 import { createRoot } from "react-dom/client";
 import superjson from "superjson";
@@ -43,7 +44,8 @@ const queryClient = new QueryClient({
       gcTime: 5 * 60_000,
       refetchOnWindowFocus: false,
       refetchOnReconnect: true,
-      // 服務器重啟時自動重試，最多 2 次，間隔 1 秒
+      networkMode: "offlineFirst",
+      // 網絡短暫不穩時背景重試，不阻塞其他畫面操作。
       retry: (failureCount, error) => {
         if (error instanceof TRPCClientError) {
           // HTML 回應（服務器重啟期間）則重試
@@ -53,11 +55,43 @@ const queryClient = new QueryClient({
           // 未授權錯誤不重試
           if (error.message === UNAUTHED_ERR_MSG) return false;
         }
-        return failureCount < 1;
+        return failureCount < 3;
       },
-      retryDelay: (failureCount) => Math.min(1000 * (failureCount + 1), 3000),
+      retryDelay: (failureCount) => Math.min(500 * 2 ** failureCount, 5000),
+    },
+    mutations: {
+      // 離線時暫停寫入，網絡恢復後自動繼續；各 mutation 已有 rollback。
+      networkMode: "online",
+      retry: 4,
+      retryDelay: (failureCount) => Math.min(750 * 2 ** failureCount, 8000),
     },
   },
+});
+
+// 先還原曾成功讀取的 Band/workspace 資料，再由 query 背景 revalidate。
+restoreOfflineQueryCache(queryClient);
+
+const pendingCacheWrites = new Map<string, ReturnType<typeof setTimeout>>();
+queryClient.getQueryCache().subscribe(event => {
+  if (event.type !== "updated" || event.query.state.status !== "success") return;
+  const key = JSON.stringify(event.query.queryKey);
+  const existing = pendingCacheWrites.get(key);
+  if (existing) clearTimeout(existing);
+  pendingCacheWrites.set(key, setTimeout(() => {
+    pendingCacheWrites.delete(key);
+    persistOfflineQuery(event.query.queryKey, event.query.state.data, event.query.state.dataUpdatedAt);
+  }, 200));
+});
+
+onlineManager.setEventListener(setOnline => {
+  const update = () => setOnline(navigator.onLine);
+  window.addEventListener("online", update);
+  window.addEventListener("offline", update);
+  update();
+  return () => {
+    window.removeEventListener("online", update);
+    window.removeEventListener("offline", update);
+  };
 });
 
 const redirectToLoginIfUnauthorized = (error: unknown) => {
@@ -137,10 +171,13 @@ const trpcClient = trpc.createClient({
       url: "/api/trpc",
       transformer: superjson,
       fetch(input, init) {
+        const controller = new AbortController();
+        const timeout = window.setTimeout(() => controller.abort(), 12_000);
         return globalThis.fetch(input, {
           ...(init ?? {}),
           credentials: "include",
-        });
+          signal: controller.signal,
+        }).finally(() => window.clearTimeout(timeout));
       },
     }),
   ],

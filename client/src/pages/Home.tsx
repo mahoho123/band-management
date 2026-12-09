@@ -7,6 +7,7 @@
  */
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { usePushNotifications } from "@/hooks/usePushNotifications";
 import { DatePicker } from "@/components/DatePicker";
 import { EQUIPMENT_LOAN_EMBED_URL } from "@shared/equipmentLoan";
@@ -15,6 +16,7 @@ import { AdminPushSubscription } from "@/components/AdminPushSubscription";
 import PWAInstallPrompt from "@/components/PWAInstallPrompt";
 import { BandWorkspaceSwitcher } from "@/components/BandWorkspaceSwitcher";
 import { CustomPopoverDropdown } from "@/components/CustomPopoverDropdown";
+import { clearOfflineQueryCache } from "@/lib/offlineCache";
 
 
 import { trpc } from "@/lib/trpc";
@@ -520,6 +522,7 @@ interface ToastState {
 // MAIN APP COMPONENT
 // ============================================
 export default function Home() {
+  const queryClient = useQueryClient();
   const [, bandRouteParams] = useRoute("/band/:slug");
   const bandSlug = bandRouteParams?.slug;
 
@@ -1762,6 +1765,12 @@ export default function Home() {
 
   const handleLogout = () => {
     void logoutLocalSessionMutation.mutateAsync();
+    clearOfflineQueryCache();
+    queryClient.removeQueries({
+      predicate: query => query.queryKey.some(part =>
+        typeof part === "string" && ["band", "workspaces"].includes(part),
+      ),
+    });
     setCurrentUser(null);
     sessionStorage.removeItem("bandCurrentUser");
     showToast("已登出", "info");

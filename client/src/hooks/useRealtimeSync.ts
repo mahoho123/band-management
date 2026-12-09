@@ -14,6 +14,7 @@ function getSocket(): Socket {
       path: "/api/socket.io",
       // Try websocket first; fall back to polling only if websocket is unavailable
       transports: ["websocket", "polling"],
+      autoConnect: navigator.onLine,
       reconnection: true,
       reconnectionDelay: 2000,
       reconnectionDelayMax: 10000,
@@ -29,8 +30,13 @@ function getSocket(): Socket {
     });
 
     socket.on('connect_error', (error) => {
-      console.error('[Realtime Sync] Connection error:', error);
+      // 斷線屬預期狀態；避免弱網時不斷刷 Console，並交由 online
+      // 事件在恢復後重新連線。
+      if (navigator.onLine) console.warn('[Realtime Sync] Connection retry:', error.message);
     });
+
+    window.addEventListener("online", () => socket?.connect());
+    window.addEventListener("offline", () => socket?.disconnect());
   }
 
   return socket;
