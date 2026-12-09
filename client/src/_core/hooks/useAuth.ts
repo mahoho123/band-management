@@ -67,6 +67,10 @@ export function useAuth(options?: UseAuthOptions) {
     if (typeof window === "undefined") return;
     if (window.location.pathname === redirectPath) return;
 
+    console.warn('[Auth Redirect][client/src/_core/hooks/useAuth.ts] OAuth user missing while redirectOnUnauthenticated=true', {
+      redirectPath,
+      path: window.location.pathname,
+    });
     window.location.href = redirectPath
   }, [
     redirectOnUnauthenticated,

@@ -76,6 +76,6 @@ describe("Band access boundaries", () => {
     expect(source).toContain("bandId: z.number().int().positive().optional()");
     expect(source).toContain("const bandId = input.bandId ?? 1");
     expect(source).toContain("clearLocalMemberSession(ctx.res, ctx.req);");
-    expect(source).toContain("return result.success ? { ...result, bandId } : result;");
+    expect(source).toContain("return { ...result, bandId, sessionToken };");
   });
 });

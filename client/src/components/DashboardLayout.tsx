@@ -70,6 +70,7 @@ export default function DashboardLayout({
           </div>
           <Button
             onClick={() => {
+              console.warn('[Auth Redirect][client/src/components/DashboardLayout.tsx] Dashboard user missing; sign-in button clicked');
               window.location.href = getLoginUrl();
             }}
             size="lg"

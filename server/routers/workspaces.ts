@@ -79,7 +79,8 @@ export const workspaceRouter = router({
         throw new TRPCError({ code: "FORBIDDEN", message: "你沒有權限切換到此 Band" });
       }
       if (ctx.localAdmin) {
-        await issueLocalAdminSession(ctx.res, ctx.req, ctx.localAdmin.name, currentUserId({ id: userId }), input.bandId);
+        const sessionToken = await issueLocalAdminSession(ctx.res, ctx.req, ctx.localAdmin.name, currentUserId({ id: userId }), input.bandId);
+        return { success: true, bandId: input.bandId, sessionToken } as const;
       }
       return { success: true, bandId: input.bandId } as const;
     }),

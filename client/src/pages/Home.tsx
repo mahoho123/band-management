@@ -577,6 +577,27 @@ export default function Home() {
     setLoginBandId(localSessionBandId);
     sessionStorage.setItem("bandActiveBandId", String(localSessionBandId));
   }, [currentUser, localSessionBandId, activeBandId]);
+  useEffect(() => {
+    // A service-worker update or browser restore can remount Home after the
+    // local login cookie is already valid. Restore the local identity before
+    // showing the login modal; never require OAuth for these local accounts.
+    if (currentUser || !localSessionQuery.isSuccess || !localSessionQuery.data) return;
+    const session = localSessionQuery.data;
+    const restoredUser: CurrentUser = session.role === "vice-admin"
+      ? { id: "vice-admin", role: "vice-admin", name: session.name }
+      : session.memberId === 0
+        ? { id: "admin", role: "admin", name: session.name }
+        : { id: session.memberId, role: "member", name: session.name };
+    console.warn('[Auth Restore][client/src/pages/Home.tsx] Restoring local session after remount', {
+      role: restoredUser.role,
+      bandId: session.bandId,
+    });
+    setActiveBandId(session.bandId);
+    setLoginBandId(session.bandId);
+    sessionStorage.setItem("bandActiveBandId", String(session.bandId));
+    setCurrentUser(restoredUser);
+    sessionStorage.setItem("bandCurrentUser", JSON.stringify(restoredUser));
+  }, [currentUser, localSessionQuery.data, localSessionQuery.isSuccess]);
   const [showBandManagement, setShowBandManagement] = useState(false);
   const [selectedManagementBandId, setSelectedManagementBandId] = useState<number | null>(null);
   const closeNavigationOverlays = () => {
@@ -1371,7 +1392,8 @@ export default function Home() {
         switchWorkspaceMutation.mutate(
           { bandId: routeBand.id },
           {
-            onSuccess: () => {
+            onSuccess: result => {
+              if (result.sessionToken) sessionStorage.setItem("bandLocalSessionToken", result.sessionToken);
               setActiveBandId(routeBand.id);
               sessionStorage.setItem("bandActiveBandId", String(routeBand.id));
               setSelectedEventId(null);
@@ -1463,7 +1485,8 @@ export default function Home() {
     switchWorkspaceMutation.mutate(
       { bandId },
       {
-        onSuccess: () => {
+        onSuccess: result => {
+          if (result.sessionToken) sessionStorage.setItem("bandLocalSessionToken", result.sessionToken);
           // Cookie 已由後端更新；保留 optimistic cache，避免舊 session
           // 查詢結果在重新驗證前短暫把畫面切回來源 Band。
           utils.auth.localSession.setData(undefined, current =>
@@ -1646,6 +1669,9 @@ export default function Home() {
     }
 
     // 不再使用系統「首次設定」流程；未登入一律返回原本登入畫面。
+    console.warn('[Auth Guard][client/src/pages/Home.tsx] No local user; showing login modal', {
+      source: 'currentUser effect',
+    });
     setShowSetupModal(false);
     setShowLoginModal(true);
   }, [currentUser]);
@@ -1709,6 +1735,7 @@ export default function Home() {
       {
         onSuccess: result => {
           if (result.success) {
+            if (result.sessionToken) sessionStorage.setItem("bandLocalSessionToken", result.sessionToken);
             const user = {
               id: "admin" as const,
               role: "admin" as const,
@@ -1792,6 +1819,7 @@ export default function Home() {
             showToast(message, "error");
             return;
           }
+          if (result.sessionToken) sessionStorage.setItem("bandLocalSessionToken", result.sessionToken);
           const session = await syncMemberBandAfterLogin(result.bandId);
           if (!session || session.memberId !== result.memberId || session.bandId !== result.bandId) {
             const message = "登入已驗證，但工作階段尚未同步完成，請再試一次";
@@ -1828,6 +1856,7 @@ export default function Home() {
       {
         onSuccess: async result => {
           if (result.success) {
+            if ("sessionToken" in result && result.sessionToken) sessionStorage.setItem("bandLocalSessionToken", result.sessionToken);
             const authenticatedBandId = "bandId" in result ? result.bandId : loginBandId;
             const session = await syncMemberBandAfterLogin(authenticatedBandId);
             if (!session || session.bandId !== authenticatedBandId || session.role !== "vice-admin") {
@@ -1859,7 +1888,9 @@ export default function Home() {
   };
 
   const handleLogout = () => {
+    console.warn('[Logout][client/src/pages/Home.tsx] User explicitly requested logout');
     void logoutLocalSessionMutation.mutateAsync();
+    utils.auth.localSession.setData(undefined, null);
     clearOfflineQueryCache();
     queryClient.removeQueries({
       predicate: query => query.queryKey.some(part =>
@@ -1868,6 +1899,7 @@ export default function Home() {
     });
     setCurrentUser(null);
     sessionStorage.removeItem("bandCurrentUser");
+    sessionStorage.removeItem("bandLocalSessionToken");
     setLoginBandId(0);
     setLoginBandSelected(false);
     setMemberLoginState({ memberName: "", password: "" });

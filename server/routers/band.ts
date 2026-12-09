@@ -186,9 +186,9 @@ export const bandRouter = router({
         const owner = ENV.ownerOpenId ? await getUserByOpenId(ENV.ownerOpenId) : null;
         // 清除舊會員 session，避免後續請求被舊 Cookie 誤判成普通會員。
         clearLocalMemberSession(ctx.res, ctx.req);
-        await issueLocalAdminSession(ctx.res, ctx.req, "主管", ctx.user?.id ?? owner?.id, bandId);
+        const sessionToken = await issueLocalAdminSession(ctx.res, ctx.req, "主管", ctx.user?.id ?? owner?.id, bandId);
 
-        return { success: true, message: "主管密碼驗證成功" };
+        return { success: true, message: "主管密碼驗證成功", bandId, sessionToken };
       }
       return { success: false, message: "主管密碼錯誤" };
     }),
@@ -203,9 +203,10 @@ export const bandRouter = router({
       const result = await verifyViceAdminPassword(input.password, bandId);
       if (result.success) {
         clearLocalMemberSession(ctx.res, ctx.req);
-        await issueLocalViceAdminSession(ctx.res, ctx.req, bandId);
+        const sessionToken = await issueLocalViceAdminSession(ctx.res, ctx.req, bandId);
+        return { ...result, bandId, sessionToken };
       }
-      return result.success ? { ...result, bandId } : result;
+      return result;
     }),
 
   updateViceAdminPassword: publicProcedure
@@ -253,7 +254,7 @@ export const bandRouter = router({
           await updateBandMember(member.id, { password: input.password }, member.bandId);
         }
         await clearLocalMemberSession(ctx.res, ctx.req);
-        await issueLocalMemberSession(ctx.res, ctx.req, {
+        const sessionToken = await issueLocalMemberSession(ctx.res, ctx.req, {
           memberId: member.id,
           bandId: member.bandId,
           role: "member",
@@ -280,7 +281,7 @@ export const bandRouter = router({
             badge: '/logo.png',
           }, member.bandId);
         });
-        return { success: true, message: "成員密碼驗證成功", bandId: member.bandId, memberId: member.id };
+        return { success: true, message: "成員密碼驗證成功", bandId: member.bandId, memberId: member.id, sessionToken };
       }
       return { success: false, message: "成員密碼錯誤" };
     }),
@@ -298,13 +299,13 @@ export const bandRouter = router({
       deleteFromCache(CACHE_KEYS.BAND_MEMBERS(member.bandId));
       await deleteFromSharedCache(CACHE_KEYS.BAND_MEMBERS(member.bandId));
       await clearLocalMemberSession(ctx.res, ctx.req);
-      await issueLocalMemberSession(ctx.res, ctx.req, {
+      const sessionToken = await issueLocalMemberSession(ctx.res, ctx.req, {
         memberId: member.id,
         bandId: member.bandId,
         role: "member",
         name: member.name,
       });
-      return { success: true, message: "密碼已設定", bandId: member.bandId };
+      return { success: true, message: "密碼已設定", bandId: member.bandId, sessionToken };
     }),
 
   // Members - 使用緩存，Data Shaping：移除密碼明文，改用 hasPassword 標誌

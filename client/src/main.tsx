@@ -102,6 +102,10 @@ const redirectToLoginIfUnauthorized = (error: unknown) => {
 
   if (!isUnauthorized) return;
 
+  console.warn('[Auth Redirect][client/src/main.tsx] API returned unauthorised; redirecting to login', {
+    message: error.message,
+    path: window.location.pathname,
+  });
   window.location.href = getLoginUrl();
 };
 
@@ -151,13 +155,11 @@ if ('serviceWorker' in navigator) {
         });
       });
 
-      // When the SW controller changes (new SW activated), reload to use new cache
-      let refreshing = false;
+      // Do not reload the app when a new SW takes control. A forced reload here
+      // can interrupt a just-completed local login before React has restored the
+      // local session, producing a calendar flash followed by the login modal.
       navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (!refreshing) {
-          refreshing = true;
-          window.location.reload();
-        }
+        console.info('[SW] Controller updated; keeping current app/session state without reload');
       });
     })
     .catch(error => {
@@ -173,9 +175,14 @@ const trpcClient = trpc.createClient({
       fetch(input, init) {
         const controller = new AbortController();
         const timeout = window.setTimeout(() => controller.abort(), 12_000);
+        const sessionToken = sessionStorage.getItem("bandLocalSessionToken");
+        const headers = new Headers(init?.headers);
+        if (sessionToken) headers.set("Authorization", `Bearer ${sessionToken}`);
+        else headers.delete("Authorization");
         return globalThis.fetch(input, {
           ...(init ?? {}),
           credentials: "include",
+          headers,
           signal: controller.signal,
         }).finally(() => window.clearTimeout(timeout));
       },

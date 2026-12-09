@@ -28,6 +28,19 @@ function secretKey() {
   return new TextEncoder().encode(ENV.cookieSecret);
 }
 
+function bearerToken(req: Request) {
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith("Bearer ")) return null;
+  const token = header.slice("Bearer ".length).trim();
+  return token || null;
+}
+
+function matchesSessionKind(payload: Record<string, unknown>, cookieName: string) {
+  if (cookieName === LOCAL_VICE_ADMIN_COOKIE_NAME) return payload.role === "vice-admin";
+  if (cookieName === LOCAL_ADMIN_COOKIE_NAME) return payload.role === "member" && payload.memberId === 0;
+  return payload.role === "member" && typeof payload.memberId === "number" && payload.memberId > 0;
+}
+
 async function issueSession(res: Response, req: Request, cookieName: string, session: LocalMemberSession | LocalViceAdminSession, maxAge = LOCAL_MEMBER_SESSION_MS) {
   const token = await new SignJWT({
     memberId: session.memberId,
@@ -45,14 +58,15 @@ async function issueSession(res: Response, req: Request, cookieName: string, ses
     ...getSessionCookieOptions(req),
     maxAge,
   });
+  return token;
 }
 
 export async function issueLocalMemberSession(res: Response, req: Request, session: LocalMemberSession) {
-  await issueSession(res, req, LOCAL_MEMBER_COOKIE_NAME, session);
+  return issueSession(res, req, LOCAL_MEMBER_COOKIE_NAME, session);
 }
 
 export async function issueLocalAdminSession(res: Response, req: Request, name = "主管", userId?: number, bandId = 1) {
-  await issueSession(res, req, LOCAL_ADMIN_COOKIE_NAME, {
+  return issueSession(res, req, LOCAL_ADMIN_COOKIE_NAME, {
     memberId: 0,
     bandId,
     role: "member",
@@ -62,7 +76,7 @@ export async function issueLocalAdminSession(res: Response, req: Request, name =
 }
 
 export async function issueLocalViceAdminSession(res: Response, req: Request, bandId = 1) {
-  await issueSession(res, req, LOCAL_VICE_ADMIN_COOKIE_NAME, {
+  return issueSession(res, req, LOCAL_VICE_ADMIN_COOKIE_NAME, {
     memberId: 0,
     bandId,
     role: "vice-admin",
@@ -72,9 +86,7 @@ export async function issueLocalViceAdminSession(res: Response, req: Request, ba
 
 async function readSession(req: Request, cookieName: string, expectedRole: "member" | "vice-admin" = "member"): Promise<LocalMemberSession | LocalViceAdminSession | null> {
   const rawCookie = req.headers.cookie;
-  if (!rawCookie) return null;
-
-  const token = parseCookieHeader(rawCookie)[cookieName];
+  const token = (rawCookie ? parseCookieHeader(rawCookie)[cookieName] : undefined) ?? bearerToken(req);
   if (!token) return null;
 
   try {
@@ -84,7 +96,8 @@ async function readSession(req: Request, cookieName: string, expectedRole: "memb
       typeof payload.bandId !== "number" ||
       payload.role !== expectedRole ||
       (payload.userId !== undefined && typeof payload.userId !== "number") ||
-      typeof payload.name !== "string"
+      typeof payload.name !== "string" ||
+      !matchesSessionKind(payload as Record<string, unknown>, cookieName)
     ) {
       return null;
     }
@@ -119,5 +132,7 @@ export function clearLocalMemberSession(res: Response, req: Request) {
   res.clearCookie(LOCAL_ADMIN_COOKIE_NAME, options);
   res.clearCookie(LOCAL_VICE_ADMIN_COOKIE_NAME, options);
 }
+
+export const LOCAL_SESSION_TOKEN_STORAGE_KEY = "bandLocalSessionToken";
 
 export type { LocalMemberSession, LocalViceAdminSession };

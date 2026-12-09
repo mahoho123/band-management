@@ -21,7 +21,7 @@ describe("local member Band session", () => {
     const response = makeResponse();
     const request = { protocol: "https", headers: {} } as any;
 
-    await issueLocalMemberSession(response as any, request, {
+    const token = await issueLocalMemberSession(response as any, request, {
       memberId: 42,
       bandId: 7,
       role: "member",
@@ -38,6 +38,34 @@ describe("local member Band session", () => {
       role: "member",
       name: "測試成員",
     });
+
+    const bearerSession = await readLocalMemberSession({
+      headers: { authorization: `Bearer ${token}` },
+    } as any);
+    expect(bearerSession).toMatchObject({ memberId: 42, bandId: 7 });
+  });
+
+  it("prefers the cookie and rejects a token of the wrong session kind", async () => {
+    const memberResponse = makeResponse();
+    const request = { protocol: "https", headers: {} } as any;
+    const memberToken = await issueLocalMemberSession(memberResponse as any, request, {
+      memberId: 9,
+      bandId: 3,
+      role: "member",
+      name: "Cookie 成員",
+    });
+    const cookieSession = await readLocalMemberSession({
+      headers: {
+        cookie: memberResponse.cookieHeader,
+        authorization: "Bearer invalid-token",
+      },
+    } as any);
+    expect(cookieSession).toMatchObject({ memberId: 9, bandId: 3 });
+
+    const wrongKindSession = await readLocalMemberSession({
+      headers: { authorization: `Bearer ${memberToken}`, cookie: "band_member_session=invalid" },
+    } as any);
+    expect(wrongKindSession).toBeNull();
   });
 
   it("rejects a missing or tampered cookie", async () => {
