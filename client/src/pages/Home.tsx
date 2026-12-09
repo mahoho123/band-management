@@ -1305,6 +1305,7 @@ export default function Home() {
       { bandId: selectedManagementBandId, name: renameBandName.trim(), slug },
       {
         onSuccess: () => {
+          setShowBandManagement(false);
           showToast("Band 名稱及網址代號已更新", "success");
         },
         onError: error => showToast(error.message || "更新 Band 設定失敗", "error"),

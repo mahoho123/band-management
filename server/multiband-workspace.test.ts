@@ -82,6 +82,7 @@ describe("local-only multi-band workspace foundation", () => {
     expect(home).toContain("selectedBandMemberId");
     expect(home).toContain("memberTargetBandId");
     expect(home).not.toContain("輸入 Manus 使用者 ID");
+    expect(home).toContain("setShowBandManagement(false);");
   });
 
   it("keeps the future workspace switcher responsive and hidden for one Band", () => {
