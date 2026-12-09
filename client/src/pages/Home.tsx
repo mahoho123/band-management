@@ -1508,32 +1508,16 @@ export default function Home() {
 
   // Handle system data changes
   useEffect(() => {
-    // An authenticated user switching workspaces is not a first-time setup
-    // flow. Keep the current session and let the new Band data load normally.
     if (currentUser) {
       setShowSetupModal(false);
       setShowLoginModal(false);
       return;
     }
-    if (systemDataQuery.isLoading) {
-      return;
-    }
 
-    // If no system data or not set up, show setup modal
-    if (!systemDataQuery.data || systemDataQuery.data.isSetup === 0) {
-      setShowSetupModal(true);
-      setShowLoginModal(false);
-    } else {
-      // System is set up
-      setShowSetupModal(false);
-      // 如果沒有已儲存的登入狀態，才顯示登入模態框
-      if (!currentUser) {
-        setShowLoginModal(true);
-      } else {
-        setShowLoginModal(false);
-      }
-    }
-  }, [currentUser, systemDataQuery.data, systemDataQuery.isLoading]);
+    // 不再使用系統「首次設定」流程；未登入一律返回原本登入畫面。
+    setShowSetupModal(false);
+    setShowLoginModal(true);
+  }, [currentUser]);
 
   // 注意：移除了自動回到今日的邏輯，讓用戶可以自由瀏覽其他月份
   // 事件完成狀態由 eventsQuery 的 isCompleted 字段判斷，不需要定期更新 currentDate
@@ -2713,10 +2697,7 @@ export default function Home() {
   // Loading state
   if (
     !currentUser &&
-    (systemDataQuery.isLoading ||
-      membersQuery.isLoading ||
-      eventsQuery.isLoading ||
-      holidaysQuery.isLoading)
+    (loginBandsQuery.isLoading || loginMembersQuery.isLoading || localSessionQuery.isLoading)
   ) {
     return (
       <div
