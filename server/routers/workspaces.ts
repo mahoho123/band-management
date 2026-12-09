@@ -82,7 +82,7 @@ export const workspaceRouter = router({
   create: publicProcedure
     .input(z.object({
       name: z.string().trim().min(1).max(255),
-      slug: z.string().trim().regex(/^[a-z0-9-]+$/).max(120),
+      slug: z.string().trim().regex(/^[a-z0-9-]+$/).max(120).optional(),
       logoUrl: z.string().url().optional().nullable(),
       primaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#D4A017"),
     }))

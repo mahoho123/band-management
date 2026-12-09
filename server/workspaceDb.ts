@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { bands, bandMembers, bandMemberships, users, type InsertBand } from "../drizzle/schema";
 import { getDb } from "./db";
@@ -45,7 +46,7 @@ export async function listManagedBands(userId: number, isGlobalManager = false, 
       membershipStatus: bandMemberships.status,
     })
     .from(bandMemberships)
-    .innerJoin(bands, eq(bands.id, bandMemberships.bandId))
+    .innerJoin(bands, eq(bands.id, bandMemberships.bandId));
   if (isGlobalManager) {
     const globalQuery = db
       .select({
@@ -161,10 +162,26 @@ export async function moveBandMember(memberId: number, targetBandId: number, man
   return { memberId, sourceBandId, targetBandId };
 }
 
-export async function createBandWorkspace(input: InsertBand, ownerUserId: number) {
+async function generateUniqueBandSlug(): Promise<string> {
+  const db = await getDb();
+  if (!db) throw new Error("資料庫未連線，無法產生 Band 網址代號");
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    const slug = `band-${randomBytes(3).toString("hex")}`;
+    const existing = await db.select({ id: bands.id }).from(bands).where(eq(bands.slug, slug)).limit(1);
+    if (existing.length === 0) return slug;
+  }
+  throw new Error("無法產生唯一 Band 網址代號，請稍後再試");
+}
+
+export async function createBandWorkspace(
+  input: Omit<InsertBand, "slug"> & { slug?: string },
+  ownerUserId: number,
+) {
   const db = await getDb();
   if (!db) return null;
-  const result = await db.insert(bands).values(input);
+  const slug = input.slug || await generateUniqueBandSlug();
+  const bandInput: InsertBand = { ...input, slug };
+  const result = await db.insert(bands).values(bandInput);
   const bandId = Number(result[0]?.insertId ?? 0);
   if (!bandId) return null;
   await db.insert(bandMemberships).values({
@@ -173,7 +190,7 @@ export async function createBandWorkspace(input: InsertBand, ownerUserId: number
     role: "owner",
     status: "active",
   });
-  return { id: bandId, ...input, role: "owner" as const, membershipStatus: "active" as const };
+  return { id: bandId, ...bandInput, slug, role: "owner" as const, membershipStatus: "active" as const };
 }
 
 export async function getBandMembership(userId: number, bandId: number) {
@@ -188,7 +205,11 @@ export async function getBandMembership(userId: number, bandId: number) {
   return result[0]?.band_memberships ?? null;
 }
 
-export async function addBandMembership(bandId: number, userId: number, role: "admin" | "member" = "member") {
+export async function addBandMembership(
+  bandId: number,
+  userId: number,
+  role: "admin" | "member" = "member",
+) {
   const db = await getDb();
   if (!db) return null;
   return db.insert(bandMemberships).values({ bandId, userId, role, status: "active" });

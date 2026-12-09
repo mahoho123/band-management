@@ -610,7 +610,7 @@ export default function Home() {
       await Promise.all([utils.workspaces.list.cancel(), utils.workspaces.manageList.cancel()]);
       const previousList = utils.workspaces.list.getData();
       const previousManageList = utils.workspaces.manageList.getData();
-      const optimistic = { ...input, id: optimisticMemberIdRef.current--, logoUrl: input.logoUrl ?? null, primaryColor: input.primaryColor ?? "#D4A017", isActive: 1, role: "owner" as const, membershipStatus: "active" as const };
+      const optimistic = { ...input, id: optimisticMemberIdRef.current--, slug: `band-pending-${Date.now()}`, logoUrl: input.logoUrl ?? null, primaryColor: input.primaryColor ?? "#D4A017", isActive: 1, role: "owner" as const, membershipStatus: "active" as const };
       utils.workspaces.list.setData(undefined, old => old ? [...old, optimistic] : [optimistic]);
       utils.workspaces.manageList.setData(undefined, old => old ? [...old, optimistic] : [optimistic]);
       return { previousList, previousManageList };
@@ -1091,7 +1091,6 @@ export default function Home() {
   const [regPassword, setRegPassword] = useState("");
   const [regConfirm, setRegConfirm] = useState("");
   const [newBandName, setNewBandName] = useState("");
-  const [newBandSlug, setNewBandSlug] = useState("");
   const [renameBandName, setRenameBandName] = useState("");
   const [selectedBandMemberId, setSelectedBandMemberId] = useState<number | null>(null);
   const [memberTargetBandId, setMemberTargetBandId] = useState<number | null>(null);
@@ -1269,17 +1268,15 @@ export default function Home() {
   const handleCreateWorkspace = (event: React.FormEvent) => {
     event.preventDefault();
     const name = newBandName.trim();
-    const slug = newBandSlug.trim() || name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-    if (!name || !slug) {
-      showToast("請輸入 Band 名稱及有效網址代號", "error");
+    if (!name) {
+      showToast("請輸入 Band 名稱", "error");
       return;
     }
     createWorkspaceMutation.mutate(
-      { name, slug, logoUrl: null, primaryColor: "#D4A017" },
+      { name, logoUrl: null, primaryColor: "#D4A017" },
       {
         onSuccess: created => {
           setNewBandName("");
-          setNewBandSlug("");
           const createdBandId = created?.id ?? activeBandId;
           setSelectedManagementBandId(createdBandId);
           setMemberTargetBandId(createdBandId);
@@ -4190,9 +4187,8 @@ export default function Home() {
 
             <form onSubmit={handleCreateWorkspace} className="rounded-xl border border-amber-200 bg-amber-50 p-3 mb-4">
               <h4 className="font-semibold text-amber-900 mb-2">建立新 Band</h4>
-              <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2">
                 <input value={newBandName} onChange={event => setNewBandName(event.target.value)} placeholder="Band 名稱" className="rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-amber-300" />
-                <input value={newBandSlug} onChange={event => setNewBandSlug(event.target.value)} placeholder="網址代號（例如 test-band）" className="rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-amber-300" />
                 <button type="submit" disabled={createWorkspaceMutation.isPending} className="band-gradient rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">建立 Band</button>
               </div>
             </form>
