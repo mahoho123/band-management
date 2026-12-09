@@ -2928,7 +2928,7 @@ export default function Home() {
   // ============================================
   return (
     <div
-      className="mobile-layout min-h-screen relative"
+      className="min-h-screen relative"
       style={{
         background: "linear-gradient(135deg, #FFF8E1 0%, #FFF3CD 100%)",
       }}
@@ -4785,7 +4785,7 @@ export default function Home() {
           </div>
 
           {/* Navigation */}
-          <div data-desktop-nav="true" className="hidden min-w-0 gap-1 sm:gap-2 mt-3 sm:mt-4 md:mt-5 pt-3 sm:pt-4 md:pt-5 border-t border-gray-100 flex-wrap md:flex">
+          <div className="hidden min-w-0 gap-1 sm:gap-2 mt-3 sm:mt-4 md:mt-5 pt-3 sm:pt-4 md:pt-5 border-t border-gray-100 flex-wrap md:flex">
             {hasPermission("calendar.view") && <button
               onClick={() => setCurrentView("calendar")}
               onPointerEnter={() => prefetchViewData("calendar")}
@@ -5503,8 +5503,7 @@ export default function Home() {
         <>
           <nav
             aria-label="手機主導航"
-            data-mobile-nav="true"
-            className={`fixed inset-x-0 bottom-0 z-[950] grid grid-cols-4 gap-1 border-t border-amber-200 bg-[#fffaf0]/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 shadow-[0_-8px_24px_rgba(91,65,32,0.12)] backdrop-blur transition-[transform,opacity] duration-[250ms] ease-in-out will-change-transform ${isMobileNavVisible ? "translate-y-0 opacity-100" : "translate-y-full opacity-0 pointer-events-none"}`}
+            className={`unified-mobile-nav fixed inset-x-0 bottom-0 z-[950] grid grid-cols-4 gap-1 border-t border-amber-200 bg-[#fffaf0]/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 shadow-[0_-8px_24px_rgba(91,65,32,0.12)] backdrop-blur transition-[transform,opacity] duration-[250ms] ease-in-out will-change-transform ${isMobileNavVisible ? "translate-y-0 opacity-100" : "translate-y-full opacity-0 pointer-events-none"}`}
           >
             {hasPermission("calendar.view") && <button
               type="button"

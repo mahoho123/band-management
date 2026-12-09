@@ -51,16 +51,12 @@ describe("responsive layout contract", () => {
     expect(globalStyles).toContain("flex: 1 1 calc(50% - 0.25rem)");
   });
 
-  it("keeps the phone navigation and stacked shell at every viewport width", () => {
-    expect(homeSource).toContain('className="mobile-layout min-h-screen relative"');
-    expect(homeSource).toContain('data-desktop-nav="true"');
-    expect(homeSource).toContain('data-mobile-nav="true"');
-    expect(globalStyles).toContain('.mobile-layout [data-desktop-nav="true"]');
-    expect(globalStyles).toContain('.mobile-layout [data-mobile-nav="true"]');
-    expect(globalStyles).toContain('.mobile-layout [class*="md:grid-cols-"]');
-    expect(globalStyles).toContain('grid-template-columns: minmax(0, 1fr) !important');
-    expect(globalStyles).toContain(".mobile-layout .calendar-day");
-    expect(globalStyles).toContain(".mobile-layout .event-card");
+  it("keeps only the phone navigation shared across viewport widths", () => {
+    expect(homeSource).toContain('className={`unified-mobile-nav fixed');
+    expect(homeSource).toContain('grid grid-cols-4');
+    expect(globalStyles).toContain(".unified-mobile-nav");
+    expect(globalStyles).not.toContain(".mobile-layout .calendar-day");
+    expect(globalStyles).not.toContain(".mobile-layout .event-card");
   });
 
   it("uses dynamic viewport sizing for the equipment iframe", () => {
