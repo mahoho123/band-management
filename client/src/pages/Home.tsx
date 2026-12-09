@@ -1318,17 +1318,30 @@ export default function Home() {
   const handleWorkspaceChange = (bandId: number) => {
     if (bandId === activeBandId || switchWorkspaceMutation.isPending) return;
     const previousBandId = activeBandId;
+    const previousLocalSession = utils.auth.localSession.getData();
+
+    // 先同步本地狀態，令主管撳選項後立即切換畫面；同時更新
+    // localSession cache，避免同步 effect 將 optimistic activeBandId 改回舊 Band。
+    setActiveBandId(bandId);
+    sessionStorage.setItem("bandActiveBandId", String(bandId));
+    setSelectedEventId(null);
+    setSelectedDates(new Set());
+    setSelectedEventIds(new Set());
+    setFilterByDate(null);
+    setCurrentView("calendar");
+    utils.auth.localSession.setData(undefined, current =>
+      current ? { ...current, bandId } : current,
+    );
+
     switchWorkspaceMutation.mutate(
       { bandId },
       {
         onSuccess: () => {
-          setActiveBandId(bandId);
-          sessionStorage.setItem("bandActiveBandId", String(bandId));
-          setSelectedEventId(null);
-          setSelectedDates(new Set());
-          setSelectedEventIds(new Set());
-          setFilterByDate(null);
-          setCurrentView("calendar");
+          // Cookie 已由後端更新；保留 optimistic cache，避免舊 session
+          // 查詢結果在重新驗證前短暫把畫面切回來源 Band。
+          utils.auth.localSession.setData(undefined, current =>
+            current ? { ...current, bandId } : current,
+          );
           void Promise.all([
             utils.band.getSystemData.invalidate({ bandId: previousBandId }),
             utils.band.getSystemData.invalidate({ bandId }),
@@ -1344,6 +1357,9 @@ export default function Home() {
           showToast("已切換工作區", "success");
         },
         onError: error => {
+          setActiveBandId(previousBandId);
+          sessionStorage.setItem("bandActiveBandId", String(previousBandId));
+          utils.auth.localSession.setData(undefined, previousLocalSession);
           showToast(error.message || "切換工作區失敗", "error");
         },
       },
