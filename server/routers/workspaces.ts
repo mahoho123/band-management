@@ -3,6 +3,7 @@ import { z } from "zod";
 import { protectedProcedure, publicProcedure, router } from "../_core/trpc";
 import { issueLocalAdminSession } from "../_core/localMemberSession";
 import { getIO } from "../_core/socket";
+import { storagePut } from "../storage";
 import { CACHE_KEYS, deleteFromCache, deleteFromSharedCache } from "../cache";
 import {
   addBandMembership,
@@ -103,7 +104,7 @@ export const workspaceRouter = router({
       bandId: z.number().int().positive(),
       name: z.string().trim().min(1).max(255),
       slug: z.string().trim().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(120),
-      logoUrl: z.string().url().max(2048).optional().nullable(),
+      logoDataUrl: z.string().max(12_000_000).optional().nullable(),
     }))
     .mutation(async ({ ctx, input }) => {
       await requireBandManager(ctx, input.bandId);
@@ -111,7 +112,34 @@ export const workspaceRouter = router({
       if (existing && existing.id !== input.bandId) {
         throw new TRPCError({ code: "CONFLICT", message: "網址代號已被另一個 Band 使用" });
       }
-      return updateBandWorkspace(input.bandId, { name: input.name, slug: input.slug, logoUrl: input.logoUrl ?? null });
+      let logoUrl: string | null | undefined;
+      if (input.logoDataUrl !== undefined) {
+        if (input.logoDataUrl === null) {
+          logoUrl = null;
+        } else {
+          const match = input.logoDataUrl.match(/^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)$/);
+          if (!match) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "Logo 只接受 PNG、JPG、WEBP 或 GIF 圖片" });
+          }
+          const mimeType = match[1];
+          const bytes = Buffer.from(match[2], "base64");
+          if (bytes.length > 5 * 1024 * 1024) {
+            throw new TRPCError({ code: "PAYLOAD_TOO_LARGE", message: "Logo 圖片不可大於 5MB" });
+          }
+          const extension = mimeType === "image/jpeg" ? "jpg" : mimeType.slice("image/".length);
+          const uploaded = await storagePut(
+            `bands/${input.bandId}/logo-${Date.now()}.${extension}`,
+            bytes,
+            mimeType,
+          );
+          logoUrl = uploaded.url;
+        }
+      }
+      return updateBandWorkspace(input.bandId, {
+        name: input.name,
+        slug: input.slug,
+        ...(input.logoDataUrl !== undefined ? { logoUrl } : {}),
+      });
     }),
 
   setActive: publicProcedure

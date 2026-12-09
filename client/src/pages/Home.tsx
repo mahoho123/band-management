@@ -751,7 +751,7 @@ export default function Home() {
       await Promise.all([utils.workspaces.list.cancel(), utils.workspaces.manageList.cancel()]);
       const previousList = utils.workspaces.list.getData();
       const previousManageList = utils.workspaces.manageList.getData();
-      const update = <T extends { id: number; name: string; slug: string; logoUrl?: string | null }>(old: T[] | undefined) => old?.map(item => item.id === input.bandId ? { ...item, name: input.name, slug: input.slug, logoUrl: input.logoUrl ?? null } : item);
+      const update = <T extends { id: number; name: string; slug: string; logoUrl?: string | null }>(old: T[] | undefined) => old?.map(item => item.id === input.bandId ? { ...item, name: input.name, slug: input.slug, ...(input.logoDataUrl !== undefined ? { logoUrl: input.logoDataUrl } : {}) } : item);
       utils.workspaces.list.setData(undefined, old => update(old));
       utils.workspaces.manageList.setData(undefined, old => update(old));
       return { previousList, previousManageList };
@@ -1255,7 +1255,7 @@ export default function Home() {
   const [newBandName, setNewBandName] = useState("");
   const [renameBandName, setRenameBandName] = useState("");
   const [renameBandSlug, setRenameBandSlug] = useState("");
-  const [renameBandLogoUrl, setRenameBandLogoUrl] = useState("");
+  const [renameBandLogoDataUrl, setRenameBandLogoDataUrl] = useState<string | null | undefined>(undefined);
   const [selectedBandMemberId, setSelectedBandMemberId] = useState<number | null>(null);
   const [memberTargetBandId, setMemberTargetBandId] = useState<number | null>(null);
 
@@ -1527,7 +1527,7 @@ export default function Home() {
     const activeWorkspace = workspacesQuery.data?.find(workspace => workspace.id === activeBandId);
     setRenameBandName(activeWorkspace?.name ?? "");
     setRenameBandSlug(activeWorkspace?.slug ?? "");
-    setRenameBandLogoUrl(activeWorkspace?.logoUrl ?? "");
+    setRenameBandLogoDataUrl(undefined);
     setShowBandManagement(true);
     void bandManagementQuery.refetch();
   };
@@ -1563,18 +1563,8 @@ export default function Home() {
       showToast("網址代號只可使用小寫英文字母、數字及連字號", "error");
       return;
     }
-    const logoUrl = renameBandLogoUrl.trim();
-    if (logoUrl) {
-      try {
-        const parsedLogoUrl = new URL(logoUrl);
-        if (!/^https?:$/.test(parsedLogoUrl.protocol)) throw new Error("invalid protocol");
-      } catch {
-        showToast("Logo 必須使用有效的 http 或 https 網址", "error");
-        return;
-      }
-    }
     renameWorkspaceMutation.mutate(
-      { bandId: selectedManagementBandId, name: renameBandName.trim(), slug, logoUrl: logoUrl || null },
+      { bandId: selectedManagementBandId, name: renameBandName.trim(), slug, logoDataUrl: renameBandLogoDataUrl },
       {
         onSuccess: () => {
           setShowBandManagement(false);
@@ -1583,6 +1573,26 @@ export default function Home() {
         onError: error => showToast(error.message || "更新 Band 設定失敗", "error"),
       },
     );
+  };
+
+  const handleBandLogoFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) {
+      showToast("Logo 只接受 PNG、JPG、WEBP 或 GIF 圖片", "error");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      showToast("Logo 圖片不可大於 5MB", "error");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") setRenameBandLogoDataUrl(reader.result);
+    };
+    reader.onerror = () => showToast("讀取 Logo 圖片失敗，請重新選擇", "error");
+    reader.readAsDataURL(file);
   };
 
   const handleToggleWorkspace = (bandId: number, isActive: boolean) => {
@@ -4400,7 +4410,7 @@ export default function Home() {
                             setSelectedManagementBandId(workspace.id);
                             setRenameBandName(workspace.name);
                             setRenameBandSlug(workspace.slug);
-                            setRenameBandLogoUrl(workspace.logoUrl ?? "");
+                            setRenameBandLogoDataUrl(undefined);
                           }}
                           className="w-full min-w-0 text-left hover:text-amber-800"
                         >
@@ -4451,8 +4461,33 @@ export default function Home() {
                   <div className="space-y-2">
                     <input value={renameBandName} onChange={event => setRenameBandName(event.target.value)} placeholder="選擇 Band 後改名" className="min-w-0 flex-1 rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-amber-300" />
                     <input value={renameBandSlug} onChange={event => setRenameBandSlug(event.target.value.toLowerCase())} placeholder="網址代號（例如 band-a3f91c）" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-amber-300" />
-                    <input type="url" value={renameBandLogoUrl} onChange={event => setRenameBandLogoUrl(event.target.value)} placeholder="Logo 網址（可留空）" className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-amber-300" />
-                    <p className="text-xs leading-5 text-gray-500">主管或此 Band 副主席可加入／更換 Logo；留空即可移除。</p>
+                    {(() => {
+                      const selectedWorkspace = bandManagementQuery.data?.find(workspace => workspace.id === selectedManagementBandId);
+                      const previewLogo = renameBandLogoDataUrl ?? selectedWorkspace?.logoUrl ?? null;
+                      return (
+                        <div className="rounded-lg border border-gray-200 bg-gray-50 p-3">
+                          <div className="flex min-w-0 items-center gap-3">
+                            <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-gray-200 bg-white">
+                              {previewLogo ? <img src={previewLogo} alt="Logo 預覽" className="h-full w-full object-cover" /> : <span className="text-2xl text-amber-500">♪</span>}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <p className="text-sm font-semibold text-gray-800">Band Logo</p>
+                              <p className="text-xs leading-5 text-gray-500">直接從手機相簿或電腦選擇圖片，PNG、JPG、WEBP、GIF，最多 5MB。</p>
+                            </div>
+                          </div>
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            <label className="cursor-pointer rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm font-semibold text-amber-800 hover:bg-amber-50">
+                              選擇 Logo 圖片
+                              <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={handleBandLogoFileChange} className="sr-only" />
+                            </label>
+                            {(previewLogo || selectedWorkspace?.logoUrl) && (
+                              <button type="button" onClick={() => setRenameBandLogoDataUrl(null)} className="rounded-lg border border-red-200 bg-white px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50">移除 Logo</button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })()}
+                    <p className="text-xs leading-5 text-gray-500">主管或此 Band 副主席可加入／更換 Logo；按「移除 Logo」後儲存即可清除。</p>
                     <button type="submit" disabled={!selectedManagementBandId || renameWorkspaceMutation.isPending} className="rounded-lg bg-gray-800 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">儲存設定</button>
                   </div>
                   {selectedManagementBandId && (

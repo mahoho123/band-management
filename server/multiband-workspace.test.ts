@@ -114,10 +114,12 @@ describe("local-only multi-band workspace foundation", () => {
 
   it("supports Band-scoped logo updates for the chairman or vice chair", () => {
     expect(schema).toContain('logoUrl: text("logoUrl")');
-    expect(router).toContain("logoUrl: z.string().url().max(2048).optional().nullable()");
-    expect(router).toContain("input.logoUrl ?? null");
-    expect(home).toContain("renameBandLogoUrl");
-    expect(home).toContain("Logo 網址（可留空）");
+    expect(router).toContain("logoDataUrl: z.string().max(12_000_000).optional().nullable()");
+    expect(router).toContain("storagePut");
+    expect(router).toContain("bands/${input.bandId}/logo-");
+    expect(home).toContain("renameBandLogoDataUrl");
+    expect(home).toContain("選擇 Logo 圖片");
+    expect(home).toContain("移除 Logo");
     expect(home).toContain('activeBandId === 1 ? "/logo.png" : null');
   });
 
