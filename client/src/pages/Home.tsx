@@ -1069,7 +1069,9 @@ export default function Home() {
         const viewportHeight = window.innerHeight;
         const atTop = scrollTop <= 10;
         const atBottom = scrollTop + viewportHeight >= scrollHeight - 20;
-        const movedDownEnough = scrollTop - lastScrollTop > 8 && scrollTop > 20;
+        // Hide on the first meaningful downward movement; do not wait for a
+        // particular page position. The small delta remains as anti-jitter.
+        const movedDownEnough = scrollTop - lastScrollTop > 8;
         const movedUpEnough = lastScrollTop - scrollTop > 8;
 
         if (atTop || atBottom || movedUpEnough) {
