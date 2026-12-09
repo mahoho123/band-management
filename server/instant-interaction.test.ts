@@ -25,6 +25,7 @@ describe("instant interaction contract", () => {
 
   it("makes interactive transitions and state entrance animations immediate", () => {
     expect(globalStyles).toContain("transition-duration: 0.001s !important");
+    expect(globalStyles).toContain("min-height: 44px");
     expect(homeSource).toContain(".modal-enter {\n          animation: none;");
     expect(homeSource).toContain("animation: none;\n        }\n      `}</style>");
   });

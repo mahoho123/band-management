@@ -111,20 +111,15 @@
   }
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]) {
+    min-height: 44px;
     transition: transform 1ms linear, box-shadow 1ms linear, opacity 1ms linear;
+    transition-duration: 1ms !important;
   }
   button:not(:disabled):active,
   [role="button"]:not([aria-disabled="true"]):active {
     transform: translate3d(0, 1px, 0) scale(0.98);
   }
 
-  @media (pointer: coarse) and (max-width: 767px) {
-    button:not(:disabled),
-    [role="button"]:not([aria-disabled="true"]) {
-      min-height: 44px;
-      transition-duration: 1ms !important;
-    }
-  }
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]),
   [type="button"]:not(:disabled),
