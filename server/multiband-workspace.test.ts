@@ -15,6 +15,7 @@ const managementMigration = readFileSync(resolve(root, "drizzle/0017_parallel_om
 const router = readFileSync(resolve(root, "server/routers/workspaces.ts"), "utf8");
 const switcher = readFileSync(resolve(root, "client/src/components/BandWorkspaceSwitcher.tsx"), "utf8");
 const home = readFileSync(resolve(root, "client/src/pages/Home.tsx"), "utf8");
+const realtimeSync = readFileSync(resolve(root, "client/src/hooks/useRealtimeSync.ts"), "utf8");
 
 describe("local-only multi-band workspace foundation", () => {
   it("keeps the current band as the migration default", () => {
@@ -95,5 +96,11 @@ describe("local-only multi-band workspace foundation", () => {
     expect(home).toContain("刪除 Band");
     expect(home).toContain("window.confirm");
     expect(home).toContain("不能刪除預設 Band");
+  });
+
+  it("refreshes open login pages immediately after a member is moved", () => {
+    expect(router).toContain('emit("member:transferred"');
+    expect(realtimeSync).toContain("member:transferred");
+    expect(realtimeSync).toContain("getLoginMembers");
   });
 });

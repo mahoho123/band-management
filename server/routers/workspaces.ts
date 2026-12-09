@@ -2,6 +2,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { protectedProcedure, publicProcedure, router } from "../_core/trpc";
 import { issueLocalAdminSession } from "../_core/localMemberSession";
+import { getIO } from "../_core/socket";
 import {
   addBandMembership,
   createBandWorkspace,
@@ -155,6 +156,7 @@ export const workspaceRouter = router({
         Boolean(ctx.localAdmin),
       );
       if (!result) throw new TRPCError({ code: "FORBIDDEN", message: "你沒有來源或目標 Band 的管理權限" });
+      getIO()?.emit("member:transferred", result);
       return result;
     }),
 
