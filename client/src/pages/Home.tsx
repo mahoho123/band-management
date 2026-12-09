@@ -4215,7 +4215,15 @@ export default function Home() {
                       </div>
                     );
                   })}
-                  {(bandManagementQuery.data ?? []).length === 0 && <p className="text-sm text-gray-500 py-4 text-center">尚未載入 Band</p>}
+                  {bandManagementQuery.isFetching && (bandManagementQuery.data ?? []).length === 0 && (
+                    <p className="text-sm text-gray-500 py-4 text-center">載入中 Band…</p>
+                  )}
+                  {bandManagementQuery.isError && (
+                    <p className="text-sm text-red-600 py-4 text-center">Band 列表載入失敗，請重新開啟管理視窗</p>
+                  )}
+                  {!bandManagementQuery.isFetching && !bandManagementQuery.isError && (bandManagementQuery.data ?? []).length === 0 && (
+                    <p className="text-sm text-gray-500 py-4 text-center">尚未建立可管理的 Band</p>
+                  )}
                 </div>
               </div>
 
