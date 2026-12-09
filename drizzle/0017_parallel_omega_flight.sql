@@ -1,1 +1,0 @@
-ALTER TABLE `bands` ADD `isActive` int DEFAULT 1 NOT NULL;

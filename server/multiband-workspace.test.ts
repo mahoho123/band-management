@@ -11,11 +11,8 @@ import {
 const root = resolve(import.meta.dirname, "..");
 const schema = readFileSync(resolve(root, "drizzle/schema.ts"), "utf8");
 const migration = readFileSync(resolve(root, "drizzle/0015_chemical_talisman.sql"), "utf8");
-const managementMigration = readFileSync(resolve(root, "drizzle/0017_parallel_omega_flight.sql"), "utf8");
 const router = readFileSync(resolve(root, "server/routers/workspaces.ts"), "utf8");
 const switcher = readFileSync(resolve(root, "client/src/components/BandWorkspaceSwitcher.tsx"), "utf8");
-const home = readFileSync(resolve(root, "client/src/pages/Home.tsx"), "utf8");
-const realtimeSync = readFileSync(resolve(root, "client/src/hooks/useRealtimeSync.ts"), "utf8");
 
 describe("local-only multi-band workspace foundation", () => {
   it("keeps the current band as the migration default", () => {
@@ -46,60 +43,11 @@ describe("local-only multi-band workspace foundation", () => {
     expect(router).toContain("create:");
     expect(router).toContain("join:");
     expect(router).toContain("currentUserId");
-    expect(router).toContain("switch:");
-    expect(router).toContain("issueLocalAdminSession");
-  });
-
-  it("supports Band lifecycle and membership management without destructive migration", () => {
-    expect(schema).toContain('isActive: int("isActive")');
-    expect(managementMigration).toContain("ADD `isActive` int DEFAULT 1 NOT NULL");
-    expect(router).toContain("manageList:");
-    expect(router).toContain("rename:");
-    expect(router).toContain("setActive:");
-    expect(router).toContain("delete:");
-    expect(router).toContain("memberships:");
-    expect(router).toContain("setMembership:");
-    expect(router).toContain("memberDirectory:");
-    expect(router).toContain("moveMember:");
-    expect(router).toContain("requireBandManager");
-  });
-
-  it("refreshes the management list before selecting a newly created Band", () => {
-    expect(home).toContain("setSelectedManagementBandId(createdBandId);");
-    expect(home).toContain("utils.workspaces.manageList.invalidate()");
-    expect(home).toContain('type="button"');
-  });
-
-  it("connects the real switcher to the Home header and refreshes scoped data", () => {
-    expect(home).toContain('trpc.workspaces.list.useQuery');
-    expect(home).toContain('trpc.workspaces.switch.useMutation');
-    expect(home).toContain('<BandWorkspaceSwitcher');
-    expect(home).toContain('utils.band.getEvents.invalidate()');
-    expect(home).toContain('sessionStorage.setItem("bandActiveBandId"');
-    expect(home).toContain("showBandManagement");
-    expect(home).toContain("showNotificationCenter");
-    expect(home).toContain("目前 Band");
-    expect(home).toContain("selectedBandMemberId");
-    expect(home).toContain("memberTargetBandId");
-    expect(home).not.toContain("輸入 Manus 使用者 ID");
   });
 
   it("keeps the future workspace switcher responsive and hidden for one Band", () => {
     expect(switcher).toContain("workspaces.length <= 1");
     expect(switcher).toContain("切換樂隊工作區");
     expect(switcher).toContain("min-w-0");
-  });
-
-  it("keeps disabled Bands visible until an explicit delete", () => {
-    expect(home).toContain("停用此 Band");
-    expect(home).toContain("刪除 Band");
-    expect(home).toContain("window.confirm");
-    expect(home).toContain("不能刪除預設 Band");
-  });
-
-  it("refreshes open login pages immediately after a member is moved", () => {
-    expect(router).toContain('emit("member:transferred"');
-    expect(realtimeSync).toContain("member:transferred");
-    expect(realtimeSync).toContain("getLoginMembers");
   });
 });

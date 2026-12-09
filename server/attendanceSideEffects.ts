@@ -9,7 +9,6 @@ export type AttendanceChange = {
   eventId: number;
   memberId: number;
   status: "going" | "not-going" | "unknown";
-  bandId: number;
 };
 
 export function queueAttendanceNotification(change: AttendanceChange): void {
@@ -17,8 +16,8 @@ export function queueAttendanceNotification(change: AttendanceChange): void {
     const db = await getDb();
     if (!db) return;
     const [memberResult, eventResult] = await Promise.all([
-      db.select().from(bandMembers).where(and(eq(bandMembers.id, change.memberId), eq(bandMembers.bandId, change.bandId))),
-      db.select().from(bandEvents).where(and(eq(bandEvents.id, change.eventId), eq(bandEvents.bandId, change.bandId))),
+      db.select().from(bandMembers).where(eq(bandMembers.id, change.memberId)),
+      db.select().from(bandEvents).where(eq(bandEvents.id, change.eventId)),
     ]);
     const member = memberResult[0];
     const event = eventResult[0];
@@ -30,7 +29,6 @@ export function queueAttendanceNotification(change: AttendanceChange): void {
     const notificationBody = `${member.name}\n${statusText}\n\n${event.title}\n${eventDetails}`;
 
     const notifRes: any = await createNotification({
-      bandId: change.bandId,
       eventId: change.eventId,
       memberId: change.memberId,
       title: "🎵 出席狀態更新",
@@ -47,6 +45,6 @@ export function queueAttendanceNotification(change: AttendanceChange): void {
       icon: logoUrl,
       badge: logoUrl,
       eventTag: `attendance-event-${change.eventId}-${change.memberId}`,
-    }, change.bandId);
+    });
   });
 }

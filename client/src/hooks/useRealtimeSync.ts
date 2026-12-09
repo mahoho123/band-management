@@ -68,11 +68,6 @@ export function useRealtimeSync() {
         console.log('[Realtime Sync] Member updated, invalidating members query');
         queryClient.invalidateQueries({ queryKey: [['band', 'getMembers']] });
       },
-      'member:transferred': () => {
-        console.log('[Realtime Sync] Member transferred, refreshing login and member queries');
-        queryClient.invalidateQueries({ queryKey: [['band', 'getLoginMembers']] });
-        queryClient.invalidateQueries({ queryKey: [['band', 'getMembers']] });
-      },
       'member:deleted': () => {
         console.log('[Realtime Sync] Member deleted, invalidating members query');
         queryClient.invalidateQueries({ queryKey: [['band', 'getMembers']] });

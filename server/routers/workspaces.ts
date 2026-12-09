@@ -1,22 +1,11 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { protectedProcedure, publicProcedure, router } from "../_core/trpc";
-import { issueLocalAdminSession } from "../_core/localMemberSession";
-import { getIO } from "../_core/socket";
+import { protectedProcedure, router } from "../_core/trpc";
 import {
   addBandMembership,
   createBandWorkspace,
   getBandMembership,
-  listBandMemberships,
-  listManagedMemberDirectory,
-  listManagedBands,
-  listActiveBands,
   listAccessibleBands,
-  deleteBandWorkspace,
-  getBand,
-  moveBandMember,
-  setBandMembership,
-  updateBandWorkspace,
 } from "../workspaceDb";
 
 function currentUserId(user: { id: number | string }) {
@@ -27,145 +16,22 @@ function currentUserId(user: { id: number | string }) {
   return id;
 }
 
-async function requireBandManager(ctx: any, bandId: number) {
-  const identity = ctx.localAdmin?.userId ?? ctx.user?.id;
-  if (!identity) throw new TRPCError({ code: "UNAUTHORIZED", message: "請先登入主管帳戶" });
-  const userId = currentUserId({ id: identity });
-  // A verified local主管 session is the global Band manager.  Do not require
-  // a separate membership row for every historical or newly created Band.
-  if (ctx.localAdmin) {
-    return { userId, membership: { bandId, role: "owner" as const, status: "active" as const } };
-  }
-  const membership = await getBandMembership(userId, bandId);
-  if (!membership || (membership.role !== "owner" && membership.role !== "admin")) {
-    throw new TRPCError({ code: "FORBIDDEN", message: "只有主管或獲授權的副主席可以管理此 Band" });
-  }
-  return { userId, membership };
-}
-
 export const workspaceRouter = router({
-  loginList: publicProcedure.query(() => listActiveBands()),
+  list: protectedProcedure.query(({ ctx }) => listAccessibleBands(currentUserId(ctx.user))),
 
-  list: publicProcedure.query(({ ctx }) => {
-    const userId = ctx.localAdmin?.userId ?? ctx.user?.id;
-    return userId
-      ? ctx.localAdmin
-        ? listManagedBands(currentUserId({ id: userId }), true)
-        : listAccessibleBands(currentUserId({ id: userId }))
-      : [];
-  }),
-
-  manageList: publicProcedure.query(async ({ ctx }) => {
-    const identity = ctx.localAdmin?.userId ?? ctx.user?.id;
-    if (!identity) throw new TRPCError({ code: "UNAUTHORIZED", message: "請先登入主管帳戶" });
-    return listManagedBands(currentUserId({ id: identity }), Boolean(ctx.localAdmin));
-  }),
-
-  switch: publicProcedure
-    .input(z.object({ bandId: z.number().int().positive() }))
-    .mutation(async ({ ctx, input }) => {
-      const userId = ctx.localAdmin?.userId ?? ctx.user?.id;
-      if (!userId) {
-        throw new TRPCError({ code: "UNAUTHORIZED", message: "請先登入主管帳戶" });
-      }
-      const membership = await getBandMembership(currentUserId({ id: userId }), input.bandId);
-      const globalBand = ctx.localAdmin ? await getBand(input.bandId) : null;
-      if (!membership && (!globalBand || globalBand.isActive !== 1)) {
-        throw new TRPCError({ code: "FORBIDDEN", message: "你沒有權限切換到此 Band" });
-      }
-      if (ctx.localAdmin) {
-        await issueLocalAdminSession(ctx.res, ctx.req, ctx.localAdmin.name, currentUserId({ id: userId }), input.bandId);
-      }
-      return { success: true, bandId: input.bandId } as const;
-    }),
-
-  create: publicProcedure
+  create: protectedProcedure
     .input(z.object({
       name: z.string().trim().min(1).max(255),
       slug: z.string().trim().regex(/^[a-z0-9-]+$/).max(120),
       logoUrl: z.string().url().optional().nullable(),
       primaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#D4A017"),
     }))
-    .mutation(({ ctx, input }) => {
-      const userId = ctx.localAdmin?.userId ?? ctx.user?.id;
-      if (!userId) throw new TRPCError({ code: "UNAUTHORIZED", message: "請先登入" });
-      return createBandWorkspace(input, currentUserId({ id: userId }));
-    }),
+    .mutation(({ ctx, input }) => createBandWorkspace(input, currentUserId(ctx.user))),
 
-  rename: publicProcedure
-    .input(z.object({ bandId: z.number().int().positive(), name: z.string().trim().min(1).max(255) }))
-    .mutation(async ({ ctx, input }) => {
-      await requireBandManager(ctx, input.bandId);
-      return updateBandWorkspace(input.bandId, { name: input.name });
-    }),
-
-  setActive: publicProcedure
-    .input(z.object({ bandId: z.number().int().positive(), isActive: z.boolean() }))
-    .mutation(async ({ ctx, input }) => {
-      await requireBandManager(ctx, input.bandId);
-      return updateBandWorkspace(input.bandId, { isActive: input.isActive ? 1 : 0 });
-    }),
-
-  delete: publicProcedure
+  join: protectedProcedure
     .input(z.object({ bandId: z.number().int().positive() }))
     .mutation(async ({ ctx, input }) => {
-      await requireBandManager(ctx, input.bandId);
-      if (input.bandId === 1) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "不能刪除預設 Band" });
-      }
-      return deleteBandWorkspace(input.bandId);
-    }),
-
-  memberships: publicProcedure
-    .input(z.object({ bandId: z.number().int().positive() }))
-    .query(async ({ ctx, input }) => {
-      await requireBandManager(ctx, input.bandId);
-      return listBandMemberships(input.bandId);
-    }),
-
-  setMembership: publicProcedure
-    .input(z.object({
-      bandId: z.number().int().positive(),
-      userId: z.number().int().positive(),
-      role: z.enum(["owner", "admin", "member"]),
-      status: z.enum(["active", "invited", "suspended"]),
-    }))
-    .mutation(async ({ ctx, input }) => {
-      await requireBandManager(ctx, input.bandId);
-      if (input.role === "owner") {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "不能由此介面新增另一位主管；副主席請選擇管理員角色" });
-      }
-      return setBandMembership(input);
-    }),
-
-  memberDirectory: publicProcedure.query(async ({ ctx }) => {
-    const identity = ctx.localAdmin?.userId ?? ctx.user?.id;
-    if (!identity) throw new TRPCError({ code: "UNAUTHORIZED", message: "請先登入主管帳戶" });
-    return listManagedMemberDirectory(currentUserId({ id: identity }), Boolean(ctx.localAdmin));
-  }),
-
-  moveMember: publicProcedure
-    .input(z.object({ memberId: z.number().int().positive(), targetBandId: z.number().int().positive() }))
-    .mutation(async ({ ctx, input }) => {
-      const identity = ctx.localAdmin?.userId ?? ctx.user?.id;
-      if (!identity) throw new TRPCError({ code: "UNAUTHORIZED", message: "請先登入主管帳戶" });
-      const result = await moveBandMember(
-        input.memberId,
-        input.targetBandId,
-        currentUserId({ id: identity }),
-        Boolean(ctx.localAdmin),
-      );
-      if (!result) throw new TRPCError({ code: "FORBIDDEN", message: "你沒有來源或目標 Band 的管理權限" });
-      getIO()?.emit("member:transferred", result);
-      return result;
-    }),
-
-  join: publicProcedure
-    .input(z.object({ bandId: z.number().int().positive() }))
-    .mutation(async ({ ctx, input }) => {
-      const identity = ctx.localAdmin?.userId ?? ctx.user?.id;
-      if (!identity) throw new TRPCError({ code: "UNAUTHORIZED", message: "請先登入" });
-      const userId = currentUserId({ id: identity });
+      const userId = currentUserId(ctx.user);
       const existing = await getBandMembership(userId, input.bandId);
       if (existing) return existing;
       await addBandMembership(input.bandId, userId, "member");
