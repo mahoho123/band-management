@@ -1176,12 +1176,43 @@ export default function Home() {
   useEffect(() => {
     const available = workspacesQuery.data ?? [];
     if (available.length === 0) return;
+    const routeBand = bandSlug
+      ? available.find(workspace => workspace.slug === bandSlug)
+      : undefined;
+    if (routeBand && routeBand.id !== activeBandId) {
+      // A Band short URL is a workspace boundary. Align the admin session
+      // before rendering Band-scoped queries from the previous workspace.
+      if (!switchWorkspaceMutation.isPending) {
+        switchWorkspaceMutation.mutate(
+          { bandId: routeBand.id },
+          {
+            onSuccess: () => {
+              setActiveBandId(routeBand.id);
+              sessionStorage.setItem("bandActiveBandId", String(routeBand.id));
+              setSelectedEventId(null);
+              setSelectedDates(new Set());
+              setSelectedEventIds(new Set());
+              setFilterByDate(null);
+              setCurrentView("calendar");
+              void Promise.all([
+                utils.band.getSystemData.invalidate(),
+                utils.band.getMembers.invalidate(),
+                utils.band.getEvents.invalidate(),
+                utils.band.getHolidays.invalidate(),
+                utils.band.getUnreadNotifications.invalidate(),
+              ]);
+            },
+          },
+        );
+      }
+      return;
+    }
     if (!available.some(workspace => workspace.id === activeBandId)) {
       const firstBandId = available[0].id;
       setActiveBandId(firstBandId);
       sessionStorage.setItem("bandActiveBandId", String(firstBandId));
     }
-  }, [activeBandId, workspacesQuery.data]);
+  }, [activeBandId, bandSlug, switchWorkspaceMutation.isPending, workspacesQuery.data]);
 
   useEffect(() => {
     const available = loginBandsQuery.data ?? [];
