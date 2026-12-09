@@ -103,6 +103,7 @@ export const workspaceRouter = router({
       bandId: z.number().int().positive(),
       name: z.string().trim().min(1).max(255),
       slug: z.string().trim().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(120),
+      logoUrl: z.string().url().max(2048).optional().nullable(),
     }))
     .mutation(async ({ ctx, input }) => {
       await requireBandManager(ctx, input.bandId);
@@ -110,7 +111,7 @@ export const workspaceRouter = router({
       if (existing && existing.id !== input.bandId) {
         throw new TRPCError({ code: "CONFLICT", message: "網址代號已被另一個 Band 使用" });
       }
-      return updateBandWorkspace(input.bandId, { name: input.name, slug: input.slug });
+      return updateBandWorkspace(input.bandId, { name: input.name, slug: input.slug, logoUrl: input.logoUrl ?? null });
     }),
 
   setActive: publicProcedure

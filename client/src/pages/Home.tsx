@@ -751,7 +751,7 @@ export default function Home() {
       await Promise.all([utils.workspaces.list.cancel(), utils.workspaces.manageList.cancel()]);
       const previousList = utils.workspaces.list.getData();
       const previousManageList = utils.workspaces.manageList.getData();
-      const update = <T extends { id: number; name: string; slug: string }>(old: T[] | undefined) => old?.map(item => item.id === input.bandId ? { ...item, name: input.name, slug: input.slug } : item);
+      const update = <T extends { id: number; name: string; slug: string; logoUrl?: string | null }>(old: T[] | undefined) => old?.map(item => item.id === input.bandId ? { ...item, name: input.name, slug: input.slug, logoUrl: input.logoUrl ?? null } : item);
       utils.workspaces.list.setData(undefined, old => update(old));
       utils.workspaces.manageList.setData(undefined, old => update(old));
       return { previousList, previousManageList };
@@ -1255,6 +1255,7 @@ export default function Home() {
   const [newBandName, setNewBandName] = useState("");
   const [renameBandName, setRenameBandName] = useState("");
   const [renameBandSlug, setRenameBandSlug] = useState("");
+  const [renameBandLogoUrl, setRenameBandLogoUrl] = useState("");
   const [selectedBandMemberId, setSelectedBandMemberId] = useState<number | null>(null);
   const [memberTargetBandId, setMemberTargetBandId] = useState<number | null>(null);
 
@@ -1526,6 +1527,7 @@ export default function Home() {
     const activeWorkspace = workspacesQuery.data?.find(workspace => workspace.id === activeBandId);
     setRenameBandName(activeWorkspace?.name ?? "");
     setRenameBandSlug(activeWorkspace?.slug ?? "");
+    setRenameBandLogoUrl(activeWorkspace?.logoUrl ?? "");
     setShowBandManagement(true);
     void bandManagementQuery.refetch();
   };
@@ -1561,12 +1563,22 @@ export default function Home() {
       showToast("網址代號只可使用小寫英文字母、數字及連字號", "error");
       return;
     }
+    const logoUrl = renameBandLogoUrl.trim();
+    if (logoUrl) {
+      try {
+        const parsedLogoUrl = new URL(logoUrl);
+        if (!/^https?:$/.test(parsedLogoUrl.protocol)) throw new Error("invalid protocol");
+      } catch {
+        showToast("Logo 必須使用有效的 http 或 https 網址", "error");
+        return;
+      }
+    }
     renameWorkspaceMutation.mutate(
-      { bandId: selectedManagementBandId, name: renameBandName.trim(), slug },
+      { bandId: selectedManagementBandId, name: renameBandName.trim(), slug, logoUrl: logoUrl || null },
       {
         onSuccess: () => {
           setShowBandManagement(false);
-          showToast("Band 名稱及網址代號已更新", "success");
+          showToast("Band 名稱、網址代號及 Logo 已更新", "success");
         },
         onError: error => showToast(error.message || "更新 Band 設定失敗", "error"),
       },
@@ -2846,6 +2858,8 @@ export default function Home() {
   // ============================================
   // YEAR OPTIONS
   // ============================================
+  const activeWorkspace = workspacesQuery.data?.find(workspace => workspace.id === activeBandId);
+  const activeBandLogoUrl = activeWorkspace?.logoUrl ?? (activeBandId === 1 ? "/logo.png" : null);
   const currentYear = new Date().getFullYear();
   const yearOptions = [];
   for (let y = 2026; y <= 2126; y++) yearOptions.push(y);
@@ -4386,6 +4400,7 @@ export default function Home() {
                             setSelectedManagementBandId(workspace.id);
                             setRenameBandName(workspace.name);
                             setRenameBandSlug(workspace.slug);
+                            setRenameBandLogoUrl(workspace.logoUrl ?? "");
                           }}
                           className="w-full min-w-0 text-left hover:text-amber-800"
                         >
@@ -4436,6 +4451,8 @@ export default function Home() {
                   <div className="space-y-2">
                     <input value={renameBandName} onChange={event => setRenameBandName(event.target.value)} placeholder="選擇 Band 後改名" className="min-w-0 flex-1 rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-amber-300" />
                     <input value={renameBandSlug} onChange={event => setRenameBandSlug(event.target.value.toLowerCase())} placeholder="網址代號（例如 band-a3f91c）" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-amber-300" />
+                    <input type="url" value={renameBandLogoUrl} onChange={event => setRenameBandLogoUrl(event.target.value)} placeholder="Logo 網址（可留空）" className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-amber-300" />
+                    <p className="text-xs leading-5 text-gray-500">主管或此 Band 副主席可加入／更換 Logo；留空即可移除。</p>
                     <button type="submit" disabled={!selectedManagementBandId || renameWorkspaceMutation.isPending} className="rounded-lg bg-gray-800 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">儲存設定</button>
                   </div>
                   {selectedManagementBandId && (
@@ -4681,12 +4698,16 @@ export default function Home() {
         <div className="glass-panel rounded-lg sm:rounded-xl md:rounded-2xl p-3 sm:p-4 md:p-5 shadow-lg mb-3 sm:mb-4 md:mb-6">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4">
             <div className="flex items-center gap-2 sm:gap-3 min-w-0 w-full sm:w-auto">
-              <div className="w-16 h-16 sm:w-20 sm:h-20 md:w-24 md:h-24 flex-shrink-0">
-                <img
-                  src="/logo.png"
-                  alt="慢半拍 Logo"
-                  className="w-full h-full object-contain"
-                />
+              <div className="w-16 h-16 sm:w-20 sm:h-20 md:w-24 md:h-24 flex-shrink-0 rounded-xl bg-amber-50 flex items-center justify-center overflow-hidden">
+                {activeBandLogoUrl ? (
+                  <img
+                    src={activeBandLogoUrl}
+                    alt={`${activeWorkspace?.name ?? "Band"} Logo`}
+                    className="w-full h-full object-contain"
+                  />
+                ) : (
+                  <i className="fas fa-music text-amber-500 text-2xl" aria-label="尚未設定 Logo" />
+                )}
               </div>
               <div className="min-w-0 flex-1 sm:flex-none">
                 <h1 className="text-lg sm:text-xl md:text-2xl font-bold text-gray-800 truncate">

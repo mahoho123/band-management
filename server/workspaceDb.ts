@@ -88,7 +88,7 @@ export async function getBandBySlug(slug: string) {
   return result[0] ?? null;
 }
 
-export async function updateBandWorkspace(bandId: number, data: { name?: string; slug?: string; isActive?: number }) {
+export async function updateBandWorkspace(bandId: number, data: { name?: string; slug?: string; logoUrl?: string | null; isActive?: number }) {
   const db = await getDb();
   if (!db) return null;
   await db.update(bands).set(data).where(eq(bands.id, bandId));

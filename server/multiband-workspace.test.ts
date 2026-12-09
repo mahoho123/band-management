@@ -112,6 +112,15 @@ describe("local-only multi-band workspace foundation", () => {
     expect(home).toContain("不能刪除預設 Band");
   });
 
+  it("supports Band-scoped logo updates for the chairman or vice chair", () => {
+    expect(schema).toContain('logoUrl: text("logoUrl")');
+    expect(router).toContain("logoUrl: z.string().url().max(2048).optional().nullable()");
+    expect(router).toContain("input.logoUrl ?? null");
+    expect(home).toContain("renameBandLogoUrl");
+    expect(home).toContain("Logo 網址（可留空）");
+    expect(home).toContain('activeBandId === 1 ? "/logo.png" : null');
+  });
+
   it("refreshes open login pages immediately after a member is moved", () => {
     expect(router).toContain('emit("member:transferred"');
     expect(router).toContain("CACHE_KEYS.BAND_MEMBERS(result.sourceBandId)");
