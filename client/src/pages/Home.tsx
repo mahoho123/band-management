@@ -564,6 +564,14 @@ export default function Home() {
   const [showBandManagement, setShowBandManagement] = useState(false);
   const [showNotificationCenter, setShowNotificationCenter] = useState(false);
   const [selectedManagementBandId, setSelectedManagementBandId] = useState<number | null>(null);
+  useEffect(() => {
+    if (!showBandManagement) return;
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setShowBandManagement(false);
+    };
+    document.addEventListener("keydown", handleEscape);
+    return () => document.removeEventListener("keydown", handleEscape);
+  }, [showBandManagement]);
   const workspacesQuery = trpc.workspaces.list.useQuery(undefined, {
     enabled: Boolean(currentUser),
     staleTime: 0,
@@ -4148,8 +4156,20 @@ export default function Home() {
 
       {/* Band Workspace Management Modal */}
       {showBandManagement && currentUser?.role === "admin" && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[900] p-2 sm:p-4 backdrop-blur-sm overflow-y-auto">
-          <div className="glass-panel rounded-xl sm:rounded-2xl w-full max-w-3xl p-4 sm:p-6 modal-enter shadow-2xl my-2 sm:my-4 max-h-[92vh] overflow-y-auto">
+        <div
+          className="fixed inset-0 bg-black/50 flex items-center justify-center z-[900] p-2 sm:p-4 backdrop-blur-sm overflow-y-auto"
+          onMouseDown={event => {
+            if (event.target === event.currentTarget) setShowBandManagement(false);
+          }}
+          onClick={event => {
+            if (event.target === event.currentTarget) setShowBandManagement(false);
+          }}
+        >
+          <div
+            className="glass-panel rounded-xl sm:rounded-2xl w-full max-w-3xl p-4 sm:p-6 modal-enter shadow-2xl my-2 sm:my-4 max-h-[92vh] overflow-y-auto"
+            onMouseDown={event => event.stopPropagation()}
+            onClick={event => event.stopPropagation()}
+          >
             <div className="flex min-w-0 items-start justify-between gap-3 mb-4">
               <div className="min-w-0 flex-1">
                 <h3 className="text-lg sm:text-xl font-bold leading-6 text-gray-800">Band 工作區管理</h3>
