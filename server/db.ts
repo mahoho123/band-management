@@ -4,6 +4,7 @@ import { InsertUser, users, bandMembers, bandEvents, bandAttendance, bandHoliday
 import { ENV } from './_core/env';
 import { hashPassword, isHashedPassword, verifyPassword } from './_core/passwords';
 import { desc } from "drizzle-orm";
+import { getFromCache, setInCache, deleteFromCache, withInFlight, CACHE_KEYS } from "./cache";
 
 let _db: ReturnType<typeof drizzle> | null = null;
 
@@ -367,7 +368,9 @@ export async function updateBandSystemData(adminPassword: string, bandId = 1) {
 export async function createNotification(notification: InsertBandNotification) {
   const db = await getDb();
   if (!db) return null;
-  return await db.insert(bandNotifications).values(notification);
+  const result = await db.insert(bandNotifications).values(notification);
+  deleteFromCache(CACHE_KEYS.BAND_UNREAD_NOTIFICATIONS(notification.bandId ?? 1));
+  return result;
 }
 
 export async function getNotifications() {
@@ -379,26 +382,44 @@ export async function getNotifications() {
 export async function getUnreadNotifications(bandId = 1) {
   const db = await getDb();
   if (!db) return [];
-  return await db.select().from(bandNotifications).where(and(eq(bandNotifications.isRead, 0), eq(bandNotifications.bandId, bandId))).orderBy(desc(bandNotifications.createdAt));
+  const cacheKey = CACHE_KEYS.BAND_UNREAD_NOTIFICATIONS(bandId);
+  const cached = getFromCache<BandNotification[]>(cacheKey);
+  if (cached) return cached;
+  return withInFlight(cacheKey, async () => {
+    const alreadyCached = getFromCache<BandNotification[]>(cacheKey);
+    if (alreadyCached) return alreadyCached;
+    const notifications = await db.select().from(bandNotifications)
+      .where(and(eq(bandNotifications.isRead, 0), eq(bandNotifications.bandId, bandId)))
+      .orderBy(desc(bandNotifications.createdAt));
+    setInCache(cacheKey, notifications, 5);
+    return notifications;
+  });
 }
 
 export async function markNotificationAsRead(id: number) {
   const db = await getDb();
   if (!db) return null;
-  return await db.update(bandNotifications).set({ isRead: 1 }).where(eq(bandNotifications.id, id));
+  const result = await db.update(bandNotifications).set({ isRead: 1 }).where(eq(bandNotifications.id, id));
+  return result;
 }
 
 export async function acknowledgeNotification(id: number, deviceId: string, bandId = 1) {
   const db = await getDb();
   if (!db) return null;
-  return await db
+  const result = await db
     .update(bandNotifications)
     .set({
       status: "acknowledged",
       isRead: 1,
       ackByDevice: deviceId,
     })
-    .where(and(eq(bandNotifications.id, id), eq(bandNotifications.bandId, bandId)));
+    .where(and(
+      eq(bandNotifications.id, id),
+      eq(bandNotifications.bandId, bandId),
+      eq(bandNotifications.status, "pending"),
+    ));
+  deleteFromCache(CACHE_KEYS.BAND_UNREAD_NOTIFICATIONS(bandId));
+  return result;
 }
 
 export async function markAllNotificationsAsRead() {
@@ -411,28 +432,28 @@ export async function markAllNotificationsAsRead() {
 export async function savePushSubscription(userId: number, subscription: any, bandId = 1) {
   const db = await getDb();
   if (!db) return null;
-  
-  try {
-    // Check if subscription already exists
-    const existing = await db
-      .select()
-      .from(pushSubscriptions)
-      .where(eq(pushSubscriptions.endpoint, subscription.endpoint))
-      .limit(1);
-    
-    if (existing.length > 0) {
-      // Update existing subscription
-      return await db
-        .update(pushSubscriptions)
-        .set({
-          auth: subscription.keys.auth,
-          p256dh: subscription.keys.p256dh,
-          bandId,
-          updatedAt: new Date(),
-        })
-        .where(eq(pushSubscriptions.id, existing[0].id));
-    } else {
-      // Insert new subscription
+
+  const key = `push-subscription:${subscription.endpoint}`;
+  return withInFlight(key, async () => {
+    try {
+      // 合併同一 process 內同一 endpoint 的並行註冊，避免先查後寫造成重覆 subscription。
+      const existing = await db
+        .select()
+        .from(pushSubscriptions)
+        .where(eq(pushSubscriptions.endpoint, subscription.endpoint))
+        .limit(1);
+
+      if (existing.length > 0) {
+        return await db
+          .update(pushSubscriptions)
+          .set({
+            auth: subscription.keys.auth,
+            p256dh: subscription.keys.p256dh,
+            bandId,
+            updatedAt: new Date(),
+          })
+          .where(eq(pushSubscriptions.id, existing[0].id));
+      }
       return await db.insert(pushSubscriptions).values({
         userId,
         bandId,
@@ -440,11 +461,11 @@ export async function savePushSubscription(userId: number, subscription: any, ba
         auth: subscription.keys.auth,
         p256dh: subscription.keys.p256dh,
       });
+    } catch (error) {
+      console.error("[savePushSubscription] Error:", error);
+      throw error;
     }
-  } catch (error) {
-    console.error("[savePushSubscription] Error:", error);
-    throw error;
-  }
+  });
 }
 
 export async function getPushSubscriptionsForUser(userId: number, bandId?: number) {

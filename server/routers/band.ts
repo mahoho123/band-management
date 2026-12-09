@@ -582,7 +582,11 @@ export const bandRouter = router({
     })).min(1).max(100), bandId: z.number().int().positive().optional() }))
     .mutation(async ({ input, ctx }) => {
       const bandId = await resolveBandId(ctx, input.bandId);
-      await Promise.all(input.changes.map(change => setAttendance(change.eventId, change.memberId, change.status, bandId)));
+      // 保留最多 100 筆 API payload，但分成小批次寫入，避免一次佔滿 DB connection pool。
+      for (let index = 0; index < input.changes.length; index += 20) {
+        const batch = input.changes.slice(index, index + 20);
+        await Promise.all(batch.map(change => setAttendance(change.eventId, change.memberId, change.status, bandId)));
+      }
       const eventIds = [...new Set(input.changes.map(change => change.eventId))];
       const io = getIO();
       for (const eventId of eventIds) {

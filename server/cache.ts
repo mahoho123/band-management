@@ -27,6 +27,7 @@ export const CACHE_KEYS = {
   BAND_EVENTS_RANGE: (bandId: number, rangeKey: string) => `band:${bandId}:events:range:${rangeKey}`,
   BAND_EVENTS_BY_DATE: (bandId: number, date: string) => `band:${bandId}:events:${date}`,
   BAND_ATTENDANCE: (bandId: number, eventId: number) => `band:${bandId}:attendance:${eventId}`,
+  BAND_UNREAD_NOTIFICATIONS: (bandId: number) => `band:${bandId}:notifications:unread`,
   BAND_HOLIDAYS: (bandId: number) => `band:${bandId}:holidays`,
 } as const;
 

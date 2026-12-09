@@ -186,6 +186,7 @@ export function AdminPushSubscription({ autoEnable = false, onSubscribedChange }
   };
 
   const handleSubscribe = async () => {
+    if (isLoading) return;
     setIsLoading(true);
     setError(null);
     setPermissionDenied(false);
