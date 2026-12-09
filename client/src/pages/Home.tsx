@@ -1429,7 +1429,14 @@ export default function Home() {
     moveMemberMutation.mutate(
       { memberId: selectedBandMemberId, targetBandId: memberTargetBandId },
       {
-        onSuccess: () => {
+        onSuccess: result => {
+          // 轉隊會同時改變來源及目標 Band；不要只依賴 Socket.IO，
+          // 直接失效兩邊的 query，確保目前畫面及下一次切換 Band 都取得最新清單。
+          const affectedBandIds = new Set([result.sourceBandId, result.targetBandId]);
+          affectedBandIds.forEach(bandId => {
+            void utils.band.getMembers.invalidate({ bandId });
+            void utils.band.getLoginMembers.invalidate({ bandId });
+          });
           setSelectedBandMemberId(null);
           setMemberTargetBandId(null);
           setShowBandManagement(false);
