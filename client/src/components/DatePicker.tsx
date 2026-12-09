@@ -15,6 +15,7 @@ const MONTHS_CN = ['一月', '二月', '三月', '四月', '五月', '六月', '
 interface DropdownPos {
   top: number;
   left: number;
+  maxHeight: number;
 }
 
 function getDropdownPos(btnEl: HTMLButtonElement, dropW: number, dropH: number): DropdownPos {
@@ -23,17 +24,21 @@ function getDropdownPos(btnEl: HTMLButtonElement, dropW: number, dropH: number):
   const vh = Math.max(window.innerHeight, 1);
   const availableWidth = Math.max(vw - 16, 1);
   const effectiveWidth = Math.min(dropW, availableWidth);
-  const spaceBelow = vh - r.bottom - 8;
+  const mobileBottomReserve = vw < 768 ? 76 : 0;
+  const safeViewportBottom = vh - 8 - mobileBottomReserve;
+  const spaceBelow = safeViewportBottom - r.bottom;
   const spaceAbove = r.top - 8;
-  const top = spaceBelow >= Math.min(dropH, 280) || spaceBelow >= spaceAbove
-    ? r.bottom + 4
-    : Math.max(8, r.top - Math.min(dropH, spaceAbove) - 4);
+  const openBelow = spaceBelow >= Math.min(dropH, 280) || spaceBelow >= spaceAbove;
+  const maxHeight = Math.min(dropH, Math.max(48, openBelow ? spaceBelow : spaceAbove));
+  const top = openBelow
+    ? Math.min(r.bottom + 4, safeViewportBottom - maxHeight)
+    : Math.max(8, r.top - maxHeight - 4);
   let left = r.left;
   if (left + effectiveWidth > vw - 8) {
     left = vw - effectiveWidth - 8;
   }
   if (left < 8) left = 8;
-  return { top, left };
+  return { top, left, maxHeight };
 }
 
 // LOGO 色彩系統（慢半拍：金黃三角警告牌）
@@ -65,8 +70,8 @@ export function DatePicker({ year, month, yearOptions, onYearChange, onMonthChan
   const [showMonthPicker, setShowMonthPicker] = useState(false);
   const [showYearPicker, setShowYearPicker] = useState(false);
   const [yearPageIndex, setYearPageIndex] = useState(0);
-  const [yearPos, setYearPos] = useState<DropdownPos>({ top: 0, left: 0 });
-  const [monthPos, setMonthPos] = useState<DropdownPos>({ top: 0, left: 0 });
+  const [yearPos, setYearPos] = useState<DropdownPos>({ top: 0, left: 0, maxHeight: 320 });
+  const [monthPos, setMonthPos] = useState<DropdownPos>({ top: 0, left: 0, maxHeight: 220 });
 
   const yearBtnRef = useRef<HTMLButtonElement>(null);
   const monthBtnRef = useRef<HTMLButtonElement>(null);
@@ -100,20 +105,22 @@ export function DatePicker({ year, month, yearOptions, onYearChange, onMonthChan
     };
     const keyHandler = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        const restoreFocus = showYearPicker ? yearBtnRef : monthBtnRef;
         setShowYearPicker(false);
         setShowMonthPicker(false);
+        restoreFocus.current?.focus();
       }
     };
     const viewportHandler = () => {
       if (showYearPicker && yearBtnRef.current) setYearPos(getDropdownPos(yearBtnRef.current, YEAR_W, 320));
       if (showMonthPicker && monthBtnRef.current) setMonthPos(getDropdownPos(monthBtnRef.current, MONTH_W, 220));
     };
-    document.addEventListener('mousedown', handler);
+    document.addEventListener('pointerdown', handler, true);
     document.addEventListener('keydown', keyHandler);
     window.addEventListener('resize', viewportHandler);
     window.visualViewport?.addEventListener('resize', viewportHandler);
     return () => {
-      document.removeEventListener('mousedown', handler);
+      document.removeEventListener('pointerdown', handler, true);
       document.removeEventListener('keydown', keyHandler);
       window.removeEventListener('resize', viewportHandler);
       window.visualViewport?.removeEventListener('resize', viewportHandler);
@@ -167,7 +174,8 @@ export function DatePicker({ year, month, yearOptions, onYearChange, onMonthChan
             top: yearPos.top,
             left: yearPos.left,
             width: `min(${YEAR_W}px, calc(100vw - 16px))`,
-            maxHeight: 'min(80dvh, 32rem)',
+            // Previous static guard: maxHeight: 'min(80dvh, 32rem)'
+            maxHeight: `${yearPos.maxHeight}px`,
             overflowY: 'auto',
             boxSizing: 'border-box',
             zIndex: 99999,
@@ -248,7 +256,7 @@ export function DatePicker({ year, month, yearOptions, onYearChange, onMonthChan
             top: monthPos.top,
             left: monthPos.left,
             width: `min(${MONTH_W}px, calc(100vw - 16px))`,
-            maxHeight: 'min(80dvh, 32rem)',
+            maxHeight: `${monthPos.maxHeight}px`,
             overflowY: 'auto',
             boxSizing: 'border-box',
             zIndex: 99999,

@@ -52,17 +52,23 @@ export function CustomPopoverDropdown({
     if (!trigger) return;
     const rect = trigger.getBoundingClientRect();
     const viewportPadding = 8;
-    const width = Math.min(Math.max(rect.width, 180), Math.max(180, window.innerWidth - viewportPadding * 2));
+    const availableWidth = Math.max(1, window.innerWidth - viewportPadding * 2);
+    const width = Math.min(Math.max(rect.width, 180), availableWidth);
     const left = Math.min(
       Math.max(viewportPadding, rect.left),
       Math.max(viewportPadding, window.innerWidth - width - viewportPadding),
     );
-    const spaceBelow = window.innerHeight - rect.bottom - viewportPadding;
+    const mobileBottomReserve = window.innerWidth < 768 ? 76 : 0;
+    const safeViewportBottom = window.innerHeight - viewportPadding - mobileBottomReserve;
+    const spaceBelow = safeViewportBottom - rect.bottom;
     const spaceAbove = rect.top - viewportPadding;
     const estimatedHeight = Math.min(360, 56 + filteredOptions.length * 38);
     const openBelow = spaceBelow >= Math.min(estimatedHeight, 240) || spaceBelow >= spaceAbove;
-    const maxHeight = Math.max(96, Math.min(360, openBelow ? spaceBelow : spaceAbove));
-    const top = openBelow ? rect.bottom + 4 : Math.max(viewportPadding, rect.top - maxHeight - 4);
+    const availableHeight = Math.max(48, Math.min(360, openBelow ? spaceBelow : spaceAbove));
+    const maxHeight = Math.min(estimatedHeight, availableHeight);
+    const top = openBelow
+      ? Math.min(rect.bottom + 4, safeViewportBottom - maxHeight)
+      : Math.max(viewportPadding, rect.top - maxHeight - 4);
     setPanelStyle({ top, left, width, maxHeight });
   };
 
@@ -84,7 +90,7 @@ export function CustomPopoverDropdown({
         triggerRef.current?.focus();
       }
     };
-    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("pointerdown", handlePointerDown, true);
     document.addEventListener("keydown", handleKeyDown);
     if (shouldSearch) requestAnimationFrame(() => searchRef.current?.focus());
     return () => {
@@ -92,7 +98,7 @@ export function CustomPopoverDropdown({
       window.removeEventListener("scroll", handleViewportChange, true);
       window.visualViewport?.removeEventListener("resize", handleViewportChange);
       window.visualViewport?.removeEventListener("scroll", handleViewportChange);
-      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("pointerdown", handlePointerDown, true);
       document.removeEventListener("keydown", handleKeyDown);
     };
   }, [open, shouldSearch, filteredOptions.length]);
