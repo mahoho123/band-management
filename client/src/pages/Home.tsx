@@ -538,6 +538,8 @@ export default function Home() {
     refetchOnWindowFocus: false,
     refetchOnMount: true,
   });
+  // The server filters Test Members on published hosts; every member UI uses this response.
+  const visibleMembers = membersQuery.data || [];
   const eventsQuery = trpc.band.getEvents.useQuery(undefined, {
     refetchInterval: 30000,
     staleTime: 30000,
@@ -1158,7 +1160,7 @@ export default function Home() {
   };
 
   const handleMemberLogin = (memberId: number) => {
-    const member = membersQuery.data?.find(m => m.id === memberId);
+    const member = visibleMembers.find(m => m.id === memberId);
     if (!member) return;
     if (!member.hasPassword) {
       // First login - show inline set password UI
@@ -1292,7 +1294,7 @@ export default function Home() {
       return showToast("密碼最少需要4個字元", "error");
     if (regPassword !== regConfirm)
       return showToast("兩次輸入的密碼不一致", "error");
-    if (membersQuery.data?.some(m => m.name === regName.trim()))
+    if (visibleMembers.some(m => m.name === regName.trim()))
       return showToast("此名稱已被使用", "error");
     if (addMemberMutation.isPending) return;
 
@@ -1663,7 +1665,7 @@ export default function Home() {
   // MEMBER MANAGEMENT
   // ============================================
   const handleResetMemberPassword = (memberId: number) => {
-    const member = membersQuery.data?.find(m => m.id === memberId);
+    const member = visibleMembers.find(m => m.id === memberId);
     if (!member) return;
     setResetPasswordState({
       type: "member",
@@ -1827,7 +1829,7 @@ export default function Home() {
   // ============================================
   const generateAttendanceSummary = (event: BandEvent) => {
     const attendance = event.attendance;
-    const members = membersQuery.data || [];
+    const members = visibleMembers;
     const going = members
       .filter(m => attendance[String(m.id)] === "going")
       .map(m => m.name)
@@ -2509,12 +2511,12 @@ export default function Home() {
                 ) : (
                   <>
                     <div className="space-y-1.5 sm:space-y-2 max-h-48 sm:max-h-64 overflow-y-auto mb-2 sm:mb-4">
-                      {(membersQuery.data || []).length === 0 ? (
+                      {(visibleMembers).length === 0 ? (
                         <p className="text-center text-gray-500 py-4 sm:py-6 text-sm sm:text-base md:text-lg">
                           暫無成員，請先註冊
                         </p>
                       ) : (
-                        (membersQuery.data || []).map(member => (
+                        (visibleMembers).map(member => (
                           <div
                             key={member.id}
                             onClick={() => handleMemberLogin(member.id)}
@@ -3335,7 +3337,7 @@ export default function Home() {
                           <p className="text-amber-800 font-medium text-sm mb-0.5">
                             你好，
                             {
-                              (membersQuery.data || []).find(
+                              (visibleMembers).find(
                                 m => m.id === currentUser.id
                               )?.name
                             }
@@ -3409,14 +3411,14 @@ export default function Home() {
                                     )
                                   </h5>
                                   <div className="space-y-1">
-                                    {(membersQuery.data || []).filter(
+                                    {(visibleMembers).filter(
                                       m => attendance[String(m.id)] === "going"
                                     ).length === 0 ? (
                                       <p className="text-xs text-gray-500">
                                         暫無
                                       </p>
                                     ) : (
-                                      (membersQuery.data || [])
+                                      (visibleMembers)
                                         .filter(
                                           m =>
                                             attendance[String(m.id)] === "going"
@@ -3445,7 +3447,7 @@ export default function Home() {
                                     )
                                   </h5>
                                   <div className="space-y-1">
-                                    {(membersQuery.data || []).filter(
+                                    {(visibleMembers).filter(
                                       m =>
                                         attendance[String(m.id)] === "not-going"
                                     ).length === 0 ? (
@@ -3453,7 +3455,7 @@ export default function Home() {
                                         暫無
                                       </p>
                                     ) : (
-                                      (membersQuery.data || [])
+                                      (visibleMembers)
                                         .filter(
                                           m =>
                                             attendance[String(m.id)] ===
@@ -3483,7 +3485,7 @@ export default function Home() {
                                     )
                                   </h5>
                                   <div className="space-y-1">
-                                    {(membersQuery.data || []).filter(
+                                    {(visibleMembers).filter(
                                       m =>
                                         attendance[String(m.id)] === "unknown"
                                     ).length === 0 ? (
@@ -3491,7 +3493,7 @@ export default function Home() {
                                         暫無
                                       </p>
                                     ) : (
-                                      (membersQuery.data || [])
+                                      (visibleMembers)
                                         .filter(
                                           m =>
                                             attendance[String(m.id)] ===
@@ -3518,12 +3520,12 @@ export default function Home() {
                     {/* Show all members with attendance buttons - Admin only */}
                     {currentUser?.role === "admin" && (
                       <div className="space-y-2">
-                        {(membersQuery.data || []).length === 0 ? (
+                        {(visibleMembers).length === 0 ? (
                           <p className="text-center text-gray-500 py-4 text-sm">
                             暫無成員
                           </p>
                         ) : (
-                          (membersQuery.data || []).map(member => {
+                          (visibleMembers).map(member => {
                             const status =
                               selectedEvent.attendance[String(member.id)];
                             return (
@@ -3991,7 +3993,7 @@ export default function Home() {
               },
               {
                 label: "成員人數",
-                value: (membersQuery.data || []).length,
+                value: (visibleMembers).length,
                 icon: "fa-users",
                 color: "text-amber-700",
               },
@@ -4413,7 +4415,7 @@ export default function Home() {
                                 return (
                                   <>
                                     {/* Going */}
-                                    {(membersQuery.data || []).filter(
+                                    {(visibleMembers).filter(
                                       m => attendance[String(m.id)] === "going"
                                     ).length > 0 && (
                                       <div className="text-xs">
@@ -4421,7 +4423,7 @@ export default function Home() {
                                           ✓ 出席
                                         </span>
                                         <span className="text-gray-700">
-                                          {(membersQuery.data || [])
+                                          {(visibleMembers)
                                             .filter(
                                               m =>
                                                 attendance[String(m.id)] ===
@@ -4433,7 +4435,7 @@ export default function Home() {
                                       </div>
                                     )}
                                     {/* Not Going */}
-                                    {(membersQuery.data || []).filter(
+                                    {(visibleMembers).filter(
                                       m =>
                                         attendance[String(m.id)] === "not-going"
                                     ).length > 0 && (
@@ -4442,7 +4444,7 @@ export default function Home() {
                                           ✗ 不出席
                                         </span>
                                         <span className="text-gray-700">
-                                          {(membersQuery.data || [])
+                                          {(visibleMembers)
                                             .filter(
                                               m =>
                                                 attendance[String(m.id)] ===
@@ -4454,7 +4456,7 @@ export default function Home() {
                                       </div>
                                     )}
                                     {/* Unknown */}
-                                    {(membersQuery.data || []).filter(
+                                    {(visibleMembers).filter(
                                       m =>
                                         attendance[String(m.id)] === "unknown"
                                     ).length > 0 && (
@@ -4463,7 +4465,7 @@ export default function Home() {
                                           ? 待確認
                                         </span>
                                         <span className="text-gray-700">
-                                          {(membersQuery.data || [])
+                                          {(visibleMembers)
                                             .filter(
                                               m =>
                                                 attendance[String(m.id)] ===
@@ -4487,7 +4489,7 @@ export default function Home() {
                               <div className="flex gap-1 flex-wrap">
                                 {Object.entries(event.attendance).map(
                                   ([memberId, status]) => {
-                                    const member = membersQuery.data?.find(
+                                    const member = visibleMembers.find(
                                       m => m.id === parseInt(memberId)
                                     );
                                     if (!member) return null;
@@ -4602,14 +4604,14 @@ export default function Home() {
               />
             </div>
 
-            {(membersQuery.data || []).length === 0 ? (
+            {(visibleMembers).length === 0 ? (
               <div className="text-center py-12 text-gray-500">
                 <i className="fas fa-users text-4xl mb-3 text-gray-300 block" />
                 <p>暫無成員</p>
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {(membersQuery.data || []).map(member => {
+                {(visibleMembers).map(member => {
                   // Filter events by selected month
                   const monthEvents = (eventsQuery.data || []).filter(
                     (e: BandEvent) => {

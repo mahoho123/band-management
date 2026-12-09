@@ -33,6 +33,7 @@ export const bands = mysqlTable("bands", {
   slug: varchar("slug", { length: 120 }).notNull().unique(),
   logoUrl: text("logoUrl"),
   primaryColor: varchar("primaryColor", { length: 32 }).default("#D4A017").notNull(),
+  isActive: int("isActive").default(1).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, (table) => ({

@@ -43,6 +43,7 @@ import {
   getUserByOpenId,
 } from "../db";
 import { getBandMembership } from "../workspaceDb";
+import { filterPublishedMembers, isPublishedRequest, membersCacheKey } from "../environment";
 
 // ============================================
 // HELPER FUNCTIONS
@@ -236,21 +237,24 @@ export const bandRouter = router({
     const bandId = await resolveBandId(ctx, input?.bandId);
     type MemberPublic = { id: number; name: string; instrument: string | null; color: string; hasPassword: boolean };
     const useSharedCache = bandId === 1;
-    const cached = useSharedCache ? getFromCache<MemberPublic[]>(CACHE_KEYS.MEMBERS) : undefined;
+    const published = isPublishedRequest(ctx.req);
+    const cacheKey = membersCacheKey(published);
+    const cached = useSharedCache ? getFromCache<MemberPublic[]>(cacheKey) : undefined;
     if (cached) {
       return cached;
     }
     const members = await getBandMembers(bandId);
-    // Strip sensitive/redundant fields: replace password with hasPassword flag, remove createdAt/updatedAt
-    const shaped = members.map(({ id, name, instrument, color, password }) => ({
+    const visibleMembers = filterPublishedMembers(members, published);
+    // Strip sensitive/redundant fields: replace password with hasPassword flag, remove createdAt/updatedAt.
+    const shaped = visibleMembers.map(({ id, name, instrument, color, password }) => ({
       id,
       name,
       instrument: instrument ?? null,
       color,
       hasPassword: !!password,
     }));
-    if (shaped && useSharedCache) {
-      setInCache(CACHE_KEYS.MEMBERS, shaped);
+    if (useSharedCache) {
+      setInCache(cacheKey, shaped);
     }
     return shaped;
   }),
@@ -269,7 +273,7 @@ export const bandRouter = router({
       const bandId = await resolveBandId(ctx, input.bandId);
       const { bandId: _inputBandId, ...member } = input;
       const result = await addBandMember(member, bandId);
-      deleteFromCache(CACHE_KEYS.MEMBERS);
+      clearCacheByPrefix(CACHE_KEYS.MEMBERS);
       const io = getIO();
       if (io) {
         io.sockets.emit("member:added");
@@ -292,7 +296,7 @@ export const bandRouter = router({
       const bandId = await resolveBandId(ctx, input.bandId);
       const { id, bandId: _inputBandId, ...data } = input;
       const result = await updateBandMember(id, data, bandId);
-      deleteFromCache(CACHE_KEYS.MEMBERS);
+      clearCacheByPrefix(CACHE_KEYS.MEMBERS);
       const io = getIO();
       if (io) {
         io.sockets.emit("member:updated");
@@ -305,7 +309,7 @@ export const bandRouter = router({
     .mutation(async ({ input, ctx }) => {
       const bandId = await resolveBandId(ctx, input.bandId);
       const result = await deleteBandMember(input.id, bandId);
-      deleteFromCache(CACHE_KEYS.MEMBERS);
+      clearCacheByPrefix(CACHE_KEYS.MEMBERS);
       clearCacheByPrefix("attendance:");
       const io = getIO();
       if (io) {
