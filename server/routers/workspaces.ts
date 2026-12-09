@@ -14,6 +14,7 @@ import {
   listAccessibleBands,
   deleteBandWorkspace,
   getBand,
+  getBandBySlug,
   moveBandMember,
   setBandMembership,
   updateBandWorkspace,
@@ -93,10 +94,18 @@ export const workspaceRouter = router({
     }),
 
   rename: publicProcedure
-    .input(z.object({ bandId: z.number().int().positive(), name: z.string().trim().min(1).max(255) }))
+    .input(z.object({
+      bandId: z.number().int().positive(),
+      name: z.string().trim().min(1).max(255),
+      slug: z.string().trim().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(120),
+    }))
     .mutation(async ({ ctx, input }) => {
       await requireBandManager(ctx, input.bandId);
-      return updateBandWorkspace(input.bandId, { name: input.name });
+      const existing = await getBandBySlug(input.slug);
+      if (existing && existing.id !== input.bandId) {
+        throw new TRPCError({ code: "CONFLICT", message: "網址代號已被另一個 Band 使用" });
+      }
+      return updateBandWorkspace(input.bandId, { name: input.name, slug: input.slug });
     }),
 
   setActive: publicProcedure

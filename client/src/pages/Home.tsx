@@ -629,7 +629,7 @@ export default function Home() {
       await Promise.all([utils.workspaces.list.cancel(), utils.workspaces.manageList.cancel()]);
       const previousList = utils.workspaces.list.getData();
       const previousManageList = utils.workspaces.manageList.getData();
-      const update = <T extends { id: number; name: string }>(old: T[] | undefined) => old?.map(item => item.id === input.bandId ? { ...item, name: input.name } : item);
+      const update = <T extends { id: number; name: string; slug: string }>(old: T[] | undefined) => old?.map(item => item.id === input.bandId ? { ...item, name: input.name, slug: input.slug } : item);
       utils.workspaces.list.setData(undefined, old => update(old));
       utils.workspaces.manageList.setData(undefined, old => update(old));
       return { previousList, previousManageList };
@@ -1092,6 +1092,7 @@ export default function Home() {
   const [regConfirm, setRegConfirm] = useState("");
   const [newBandName, setNewBandName] = useState("");
   const [renameBandName, setRenameBandName] = useState("");
+  const [renameBandSlug, setRenameBandSlug] = useState("");
   const [selectedBandMemberId, setSelectedBandMemberId] = useState<number | null>(null);
   const [memberTargetBandId, setMemberTargetBandId] = useState<number | null>(null);
 
@@ -1260,7 +1261,9 @@ export default function Home() {
   const handleOpenBandManagement = () => {
     setSelectedManagementBandId(activeBandId);
     setMemberTargetBandId(null);
-    setRenameBandName(workspacesQuery.data?.find(workspace => workspace.id === activeBandId)?.name ?? "");
+    const activeWorkspace = workspacesQuery.data?.find(workspace => workspace.id === activeBandId);
+    setRenameBandName(activeWorkspace?.name ?? "");
+    setRenameBandSlug(activeWorkspace?.slug ?? "");
     setShowBandManagement(true);
     void bandManagementQuery.refetch();
   };
@@ -1280,6 +1283,8 @@ export default function Home() {
           const createdBandId = created?.id ?? activeBandId;
           setSelectedManagementBandId(createdBandId);
           setMemberTargetBandId(createdBandId);
+          setRenameBandName(created?.name ?? name);
+          setRenameBandSlug(created?.slug ?? "");
           showToast("Band 已建立", "success");
         },
         onError: error => showToast(error.message || "建立 Band 失敗", "error"),
@@ -1289,14 +1294,18 @@ export default function Home() {
 
   const handleRenameWorkspace = (event: React.FormEvent) => {
     event.preventDefault();
-    if (!selectedManagementBandId || !renameBandName.trim()) return;
+    const slug = renameBandSlug.trim();
+    if (!selectedManagementBandId || !renameBandName.trim() || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+      showToast("網址代號只可使用小寫英文字母、數字及連字號", "error");
+      return;
+    }
     renameWorkspaceMutation.mutate(
-      { bandId: selectedManagementBandId, name: renameBandName.trim() },
+      { bandId: selectedManagementBandId, name: renameBandName.trim(), slug },
       {
         onSuccess: () => {
-          showToast("Band 名稱已更新", "success");
+          showToast("Band 名稱及網址代號已更新", "success");
         },
-        onError: error => showToast(error.message || "更新 Band 名稱失敗", "error"),
+        onError: error => showToast(error.message || "更新 Band 設定失敗", "error"),
       },
     );
   };
@@ -4204,6 +4213,7 @@ export default function Home() {
                       onClick={() => {
                         setSelectedManagementBandId(workspace.id);
                         setRenameBandName(workspace.name);
+                        setRenameBandSlug(workspace.slug);
                       }}
                       className={`w-full text-left rounded-lg border px-3 py-2 transition-all ${selectedManagementBandId === workspace.id ? "border-amber-400 bg-amber-50" : "border-gray-200 hover:border-amber-200"}`}
                     >
@@ -4225,9 +4235,10 @@ export default function Home() {
               <div className="space-y-4">
                 <form onSubmit={handleRenameWorkspace} className="rounded-xl border border-gray-200 bg-white p-3">
                   <h4 className="font-semibold text-gray-800 mb-2">Band 設定</h4>
-                  <div className="flex gap-2">
+                  <div className="space-y-2">
                     <input value={renameBandName} onChange={event => setRenameBandName(event.target.value)} placeholder="選擇 Band 後改名" className="min-w-0 flex-1 rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-amber-300" />
-                    <button type="submit" disabled={!selectedManagementBandId || renameWorkspaceMutation.isPending} className="rounded-lg bg-gray-800 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">儲存名稱</button>
+                    <input value={renameBandSlug} onChange={event => setRenameBandSlug(event.target.value.toLowerCase())} placeholder="網址代號（例如 band-a3f91c）" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-amber-300" />
+                    <button type="submit" disabled={!selectedManagementBandId || renameWorkspaceMutation.isPending} className="rounded-lg bg-gray-800 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">儲存設定</button>
                   </div>
                   {selectedManagementBandId && (
                     <button type="button" onClick={() => {

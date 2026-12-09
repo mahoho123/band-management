@@ -81,6 +81,13 @@ export async function getBand(bandId: number) {
   return result[0] ?? null;
 }
 
+export async function getBandBySlug(slug: string) {
+  const db = await getDb();
+  if (!db) return null;
+  const result = await db.select().from(bands).where(eq(bands.slug, slug)).limit(1);
+  return result[0] ?? null;
+}
+
 export async function updateBandWorkspace(bandId: number, data: { name?: string; slug?: string; isActive?: number }) {
   const db = await getDb();
   if (!db) return null;
