@@ -16,7 +16,7 @@ import { getFromCache, setInCache, deleteFromCache, clearCacheByPrefix, CACHE_KE
 import {
   getBandMembers,
   getBandMemberById,
-  getBandMemberByName,
+  getBandMembersByName,
   addBandMember,
   deleteBandMember,
   updateBandMember,
@@ -229,9 +229,16 @@ export const bandRouter = router({
       assertPasswordRateLimit(`member:${lookupKey}:${getRequestIdentifier(ctx.req)}`);
       // Resolve by exact name for member login without returning a directory.
       // The legacy memberId path remains available for existing callers.
-      const member = input.name !== undefined
-        ? await getBandMemberByName(input.name)
-        : await getBandMemberById(input.memberId!);
+      let member;
+      if (input.name !== undefined) {
+        const candidates = await getBandMembersByName(input.name);
+        const matches = candidates.filter(candidate =>
+          Boolean(candidate.password) && verifyPassword(input.password, candidate.password)
+        );
+        member = matches.length === 1 ? matches[0] : null;
+      } else {
+        member = await getBandMemberById(input.memberId!);
+      }
       if (!member) {
         return { success: false, message: "成員不存在" };
       }
