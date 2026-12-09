@@ -4217,7 +4217,10 @@ export default function Home() {
                           {workspace.isActive === 1 ? "使用中" : "已停用"}
                         </span>
                       </div>
-                      <span className="text-xs text-gray-500">{workspace.role === "owner" ? "主管" : "副主席"} · {workspace.slug}</span>
+                      <span className="text-xs text-gray-500">
+                        {workspace.role === "owner" ? "主管" : "副主席"}
+                        {workspace.id === activeBandId && <> · {workspace.slug}</>}
+                      </span>
                     </button>
                   ))}
                   {(bandManagementQuery.data ?? []).length === 0 && <p className="text-sm text-gray-500 py-4 text-center">尚未載入 Band</p>}
