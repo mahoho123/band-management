@@ -11,7 +11,8 @@ export const appRouter = router({
   auth: router({
     me: publicProcedure.query(opts => opts.ctx.user),
     localSession: publicProcedure.query(({ ctx }) => {
-      const session = ctx.localMember ?? ctx.localAdmin;
+      // 主管登入時可能短暫同時存在舊會員 Cookie；主管 session 優先。
+      const session = ctx.localAdmin ?? ctx.localMember;
       return session
         ? { bandId: session.bandId, memberId: session.memberId, name: session.name, role: session.role }
         : null;

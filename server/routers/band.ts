@@ -50,12 +50,8 @@ import { getBand, getBandMembership } from "../workspaceDb";
 // ============================================
 
 export async function resolveBandId(ctx: { user: any; localMember: { bandId: number } | null; localAdmin: { bandId: number; userId?: number } | null }, requestedBandId?: number) {
-  if (ctx.localMember) {
-    if (requestedBandId !== undefined && requestedBandId !== ctx.localMember.bandId) {
-      throw new TRPCError({ code: "FORBIDDEN", message: "成員只可以查看所屬 Band" });
-    }
-    return ctx.localMember.bandId;
-  }
+  // 同一瀏覽器可能仍保留舊會員 Cookie；已驗證主管 session 必須優先，
+  // 否則主管會被誤判為普通會員，導致跨 Band 查詢被拒絕。
   if (ctx.localAdmin || ctx.user) {
     const bandId = requestedBandId ?? ctx.localAdmin?.bandId ?? 1;
     const membershipUserId = ctx.localAdmin?.userId ?? ctx.user?.id;
@@ -68,6 +64,12 @@ export async function resolveBandId(ctx: { user: any; localMember: { bandId: num
       throw new TRPCError({ code: "FORBIDDEN", message: "你沒有權限查看此 Band" });
     }
     return bandId;
+  }
+  if (ctx.localMember) {
+    if (requestedBandId !== undefined && requestedBandId !== ctx.localMember.bandId) {
+      throw new TRPCError({ code: "FORBIDDEN", message: "成員只可以查看所屬 Band" });
+    }
+    return ctx.localMember.bandId;
   }
   if (requestedBandId !== undefined && requestedBandId !== 1) {
     throw new TRPCError({ code: "FORBIDDEN", message: "未登入用戶只可以查看預設 Band" });
@@ -172,6 +174,8 @@ export const bandRouter = router({
       }
       if (verifyPassword(input.password, systemData.adminPassword)) {
         const owner = ENV.ownerOpenId ? await getUserByOpenId(ENV.ownerOpenId) : null;
+        // 清除舊會員 session，避免後續請求被舊 Cookie 誤判成普通會員。
+        clearLocalMemberSession(ctx.res, ctx.req);
         await issueLocalAdminSession(ctx.res, ctx.req, "主管", ctx.user?.id ?? owner?.id, bandId);
 
         return { success: true, message: "主管密碼驗證成功" };
