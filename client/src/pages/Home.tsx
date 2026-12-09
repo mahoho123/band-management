@@ -1404,6 +1404,23 @@ export default function Home() {
     );
   };
 
+  const syncMemberBandAfterLogin = (bandId: number) => {
+    setActiveBandId(bandId);
+    setLoginBandId(bandId);
+    sessionStorage.setItem("bandActiveBandId", String(bandId));
+    setSelectedEventId(null);
+    setFilterByDate(null);
+    setSelectedDates(new Set());
+    setSelectedEventIds(new Set());
+    void Promise.all([
+      utils.band.getSystemData.invalidate(),
+      utils.band.getMembers.invalidate(),
+      utils.band.getEvents.invalidate(),
+      utils.band.getHolidays.invalidate(),
+      utils.band.getUnreadNotifications.invalidate(),
+    ]);
+  };
+
   const handleMemberLogin = (memberId: number) => {
     const member = loginMembersQuery.data?.find(m => m.id === memberId);
     if (!member) return;
@@ -1448,7 +1465,12 @@ export default function Home() {
       setMemberPasswordMutation.mutate(
         { memberId, password: newPassword },
         {
-          onSuccess: () => {
+          onSuccess: result => {
+            if (!result.success || !result.bandId) {
+              showToast(result.message || "設定密碼失敗", "error");
+              return;
+            }
+            syncMemberBandAfterLogin(result.bandId);
             const newUser = {
               id: memberId,
               role: "member" as const,
@@ -1470,6 +1492,7 @@ export default function Home() {
         {
           onSuccess: result => {
             if (result.success) {
+              if (result.bandId) syncMemberBandAfterLogin(result.bandId);
               const newUser = {
                 id: memberId,
                 role: "member" as const,

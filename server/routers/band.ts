@@ -235,7 +235,7 @@ export const bandRouter = router({
             badge: '/logo.png',
           }, member.bandId);
         });
-        return { success: true, message: "成員密碼驗證成功" };
+        return { success: true, message: "成員密碼驗證成功", bandId: member.bandId };
       }
       return { success: false, message: "成員密碼錯誤" };
     }),
@@ -255,7 +255,7 @@ export const bandRouter = router({
         role: "member",
         name: member.name,
       });
-      return { success: true, message: "密碼已設定" };
+      return { success: true, message: "密碼已設定", bandId: member.bandId };
     }),
 
   // Members - 使用緩存，Data Shaping：移除密碼明文，改用 hasPassword 標誌
