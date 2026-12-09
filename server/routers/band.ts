@@ -205,11 +205,15 @@ export const bandRouter = router({
     .input(z.object({ memberId: z.number(), password: z.string(), bandId: z.number().int().positive().optional() }))
     .mutation(async ({ input, ctx }) => {
       assertPasswordRateLimit(`member:${input.memberId}:${getRequestIdentifier(ctx.req)}`);
-      // Resolve by the member record itself. A member may have just been moved
-      // to another Band while this device still holds the old local session.
+      // Always verify the selected Band as well as the member record. This keeps
+      // the three-step login flow isolated even if a stale client submits an id
+      // from another Band.
       const member = await getBandMemberById(input.memberId);
       if (!member) {
         return { success: false, message: "成員不存在" };
+      }
+      if (input.bandId !== undefined && member.bandId !== input.bandId) {
+        return { success: false, message: "所選 Band 與成員不符，請重新選擇" };
       }
       if (!member.password) {
         return { success: false, message: "成員未設定密碼" };
@@ -252,10 +256,13 @@ export const bandRouter = router({
     }),
 
   setMemberPassword: publicProcedure
-    .input(z.object({ memberId: z.number(), password: z.string().min(4) }))
+    .input(z.object({ memberId: z.number(), password: z.string().min(4), bandId: z.number().int().positive().optional() }))
     .mutation(async ({ input, ctx }) => {
       const member = await getBandMemberById(input.memberId);
       if (!member) return { success: false, message: "成員不存在" };
+      if (input.bandId !== undefined && member.bandId !== input.bandId) {
+        return { success: false, message: "所選 Band 與成員不符，請重新選擇" };
+      }
       if (member.password) return { success: false, message: "此成員已設定密碼，請輸入現有密碼" };
       await updateBandMember(input.memberId, { password: input.password }, member.bandId);
       deleteFromCache(CACHE_KEYS.BAND_MEMBERS(member.bandId));

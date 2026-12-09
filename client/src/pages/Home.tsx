@@ -549,7 +549,7 @@ export default function Home() {
     refetchOnWindowFocus: true,
   });
   const [loginBandId, setLoginBandId] = useState<number>(() => {
-    const saved = sessionStorage.getItem("bandActiveBandId");
+    const saved = localStorage.getItem("bandLastLoginBandId") ?? sessionStorage.getItem("bandActiveBandId");
     const parsed = saved ? Number(saved) : 1;
     return Number.isInteger(parsed) && parsed > 0 ? parsed : 1;
   });
@@ -1156,6 +1156,8 @@ export default function Home() {
     confirmPassword: string;
   } | null>(null);
 
+  const [memberPasswordVisible, setMemberPasswordVisible] = useState(false);
+
   // 重設密碼 modal（主管用）
   const [resetPasswordState, setResetPasswordState] = useState<{
     type: "member" | "admin" | "vice-admin";
@@ -1311,12 +1313,21 @@ export default function Home() {
     if (routeBand && routeBand.id !== loginBandId) {
       setLoginBandId(routeBand.id);
       setMemberLoginState(null);
+      setMemberPasswordVisible(false);
       return;
     }
     if (available.length > 0 && !available.some(band => band.id === loginBandId)) {
       setLoginBandId(available[0].id);
     }
   }, [bandSlug, loginBandId, loginBandsQuery.data]);
+
+  const handleLoginBandChange = (bandId: number) => {
+    if (bandId === loginBandId) return;
+    setLoginBandId(bandId);
+    setMemberLoginState(null);
+    setMemberPasswordVisible(false);
+    sessionStorage.setItem("bandActiveBandId", String(bandId));
+  };
 
   const handleWorkspaceChange = (bandId: number) => {
     if (bandId === activeBandId || switchWorkspaceMutation.isPending) return;
@@ -1641,6 +1652,7 @@ export default function Home() {
   const handleMemberLogin = (memberId: number) => {
     const member = loginMembersQuery.data?.find(m => m.id === memberId);
     if (!member) return;
+    setMemberPasswordVisible(false);
     if (!member.hasPassword) {
       // First login - show inline set password UI
       setMemberLoginState({
@@ -1681,7 +1693,7 @@ export default function Home() {
       if (newPassword !== confirmPassword)
         return showToast("兩次輸入的密碼不一致", "error");
       setMemberPasswordMutation.mutate(
-        { memberId, password: newPassword },
+        { memberId, password: newPassword, bandId: loginBandId },
         {
           onSuccess: result => {
             if (!result.success || !result.bandId) {
@@ -1689,6 +1701,7 @@ export default function Home() {
               return;
             }
             syncMemberBandAfterLogin(result.bandId);
+            localStorage.setItem("bandLastLoginBandId", String(result.bandId));
             const newUser = {
               id: memberId,
               role: "member" as const,
@@ -1706,11 +1719,14 @@ export default function Home() {
     } else {
       if (!password) return showToast("請輸入密碼", "error");
       verifyMemberPasswordMutation.mutate(
-        { memberId, password },
+        { memberId, password, bandId: loginBandId },
         {
           onSuccess: result => {
             if (result.success) {
-              if (result.bandId) syncMemberBandAfterLogin(result.bandId);
+              if (result.bandId) {
+                syncMemberBandAfterLogin(result.bandId);
+                localStorage.setItem("bandLastLoginBandId", String(result.bandId));
+              }
               const newUser = {
                 id: memberId,
                 role: "member" as const,
@@ -2901,7 +2917,10 @@ export default function Home() {
                   <div className="space-y-3 sm:space-y-4">
                     <div className="flex items-center gap-2 mb-2">
                       <button
-                        onClick={() => setMemberLoginState(null)}
+                        onClick={() => {
+                          setMemberLoginState(null);
+                          setMemberPasswordVisible(false);
+                        }}
                         className="text-gray-400 hover:text-gray-600 text-sm"
                       >
                         <i className="fas fa-arrow-left" />
@@ -2921,23 +2940,33 @@ export default function Home() {
                           <label className="block text-sm font-medium text-gray-700 mb-1">
                             密碼
                           </label>
-                          <input
-                            type="password"
-                            autoFocus
-                            value={memberLoginState.password}
-                            onChange={e =>
-                              setMemberLoginState(prev =>
-                                prev
-                                  ? { ...prev, password: e.target.value }
-                                  : null
-                              )
-                            }
-                            onKeyDown={e =>
-                              e.key === "Enter" && handleMemberLoginSubmit()
-                            }
-                            className="w-full px-3 py-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-amber-400 outline-none text-sm sm:text-base"
-                            placeholder="輸入密碼"
-                          />
+                          <div className="relative">
+                            <input
+                              type={memberPasswordVisible ? "text" : "password"}
+                              autoFocus
+                              value={memberLoginState.password}
+                              onChange={e =>
+                                setMemberLoginState(prev =>
+                                  prev
+                                    ? { ...prev, password: e.target.value }
+                                    : null
+                                )
+                              }
+                              onKeyDown={e =>
+                                e.key === "Enter" && handleMemberLoginSubmit()
+                              }
+                              className="w-full px-3 py-2.5 pr-11 border border-gray-300 rounded-xl focus:ring-2 focus:ring-amber-400 outline-none text-sm sm:text-base"
+                              placeholder="輸入密碼"
+                            />
+                            <button
+                              type="button"
+                              aria-label={memberPasswordVisible ? "隱藏密碼" : "顯示密碼"}
+                              onClick={() => setMemberPasswordVisible(value => !value)}
+                              className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 text-gray-500 hover:text-amber-700"
+                            >
+                              <i className={`fas ${memberPasswordVisible ? "fa-eye-slash" : "fa-eye"}`} />
+                            </button>
+                          </div>
                         </div>
                         <button
                           onClick={handleMemberLoginSubmit}
@@ -3004,12 +3033,32 @@ export default function Home() {
                   </div>
                 ) : (
                   <>
+                    <div className="mb-3 sm:mb-4">
+                      <label htmlFor="login-band" className="block text-sm sm:text-base font-semibold text-gray-800 mb-1.5">
+                        第一步：選擇樂隊
+                      </label>
+                      <select
+                        id="login-band"
+                        value={loginBandId > 0 ? String(loginBandId) : ""}
+                        onChange={e => handleLoginBandChange(Number(e.target.value))}
+                        className="w-full px-3 py-2.5 border border-amber-300 rounded-xl bg-white text-gray-800 focus:ring-2 focus:ring-amber-400 outline-none text-sm sm:text-base"
+                        disabled={loginBandsQuery.isLoading || (loginBandsQuery.data ?? []).length === 0}
+                      >
+                        <option value="" disabled hidden>選擇樂隊</option>
+                        {(loginBandsQuery.data ?? []).map(band => (
+                          <option key={band.id} value={band.id}>{band.name}</option>
+                        ))}
+                      </select>
+                      {bandSlug && <p className="mt-1 text-xs text-amber-700">已按專屬網址自動選擇樂隊</p>}
+                    </div>
                     <div className="mb-2 sm:mb-3 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2.5">
-                      <div className="text-xs text-amber-700">正在登入 Band</div>
+                      <div className="text-xs text-amber-700">第二步：選擇成員名稱</div>
                       <div className="font-semibold text-amber-900 text-sm sm:text-base">{loginBandName}</div>
                     </div>
                     <div className="space-y-1.5 sm:space-y-2 max-h-48 sm:max-h-64 overflow-y-auto mb-2 sm:mb-4">
-                      {(loginMembersQuery.data || []).length === 0 ? (
+                      {loginMembersQuery.isLoading ? (
+                        <p className="text-center text-gray-500 py-4 text-sm">正在載入此 Band 成員…</p>
+                      ) : (loginMembersQuery.data || []).length === 0 ? (
                         <p className="text-center text-gray-500 py-4 sm:py-6 text-sm sm:text-base md:text-lg">
                           暫無成員，請先註冊
                         </p>
