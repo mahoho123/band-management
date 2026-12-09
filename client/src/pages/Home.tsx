@@ -564,6 +564,14 @@ export default function Home() {
   const [showBandManagement, setShowBandManagement] = useState(false);
   const [showNotificationCenter, setShowNotificationCenter] = useState(false);
   const [selectedManagementBandId, setSelectedManagementBandId] = useState<number | null>(null);
+  const closeNavigationOverlays = () => {
+    setShowMobileMore(false);
+    setShowBandManagement(false);
+  };
+  const handleMobileViewChange = (view: "calendar" | "list" | "members") => {
+    closeNavigationOverlays();
+    setCurrentView(view);
+  };
   useEffect(() => {
     if (!showBandManagement) return;
     const handleEscape = (event: KeyboardEvent) => {
@@ -1044,6 +1052,10 @@ export default function Home() {
   const [currentView, setCurrentView] = useState<
     "calendar" | "list" | "members"
   >("calendar");
+  useEffect(() => {
+    // Route, workspace, or view changes must not leave a floating layer over the new view.
+    closeNavigationOverlays();
+  }, [activeBandId, bandSlug, currentView]);
   const [currentListTab, setCurrentListTab] = useState<
     "incomplete" | "completed"
   >("incomplete");
@@ -5305,7 +5317,7 @@ export default function Home() {
           >
             <button
               type="button"
-              onClick={() => setCurrentView("calendar")}
+              onClick={() => handleMobileViewChange("calendar")}
               className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11px] font-semibold leading-4 ${currentView === "calendar" ? "bg-amber-200 text-amber-950" : "text-gray-600 hover:bg-amber-100"}`}
               aria-current={currentView === "calendar" ? "page" : undefined}
             >
@@ -5314,7 +5326,7 @@ export default function Home() {
             </button>
             <button
               type="button"
-              onClick={() => setCurrentView("list")}
+              onClick={() => handleMobileViewChange("list")}
               className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11px] font-semibold leading-4 ${currentView === "list" ? "bg-amber-200 text-amber-950" : "text-gray-600 hover:bg-amber-100"}`}
               aria-current={currentView === "list" ? "page" : undefined}
             >
@@ -5324,7 +5336,7 @@ export default function Home() {
             {currentUser.role === "admin" ? (
               <button
                 type="button"
-                onClick={() => setCurrentView("members")}
+                onClick={() => handleMobileViewChange("members")}
                 className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11px] font-semibold leading-4 ${currentView === "members" ? "bg-amber-200 text-amber-950" : "text-gray-600 hover:bg-amber-100"}`}
                 aria-current={currentView === "members" ? "page" : undefined}
               >
@@ -5334,7 +5346,7 @@ export default function Home() {
             ) : (
               <button
                 type="button"
-                onClick={() => setShowNotificationCenter(true)}
+                onClick={() => { closeNavigationOverlays(); setShowNotificationCenter(true); }}
                 className="flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11px] font-semibold leading-4 text-gray-600 hover:bg-amber-100"
               >
                 <i className="fas fa-bell text-base" aria-hidden="true" />
@@ -5343,7 +5355,10 @@ export default function Home() {
             )}
             <button
               type="button"
-              onClick={() => setShowMobileMore(true)}
+              onClick={() => {
+                setShowBandManagement(false);
+                setShowMobileMore(previous => !previous);
+              }}
               className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11px] font-semibold leading-4 ${showMobileMore ? "bg-amber-200 text-amber-950" : "text-gray-600 hover:bg-amber-100"}`}
               aria-expanded={showMobileMore}
               aria-controls="mobile-more-panel"
