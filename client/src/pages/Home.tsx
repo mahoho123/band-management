@@ -582,7 +582,6 @@ export default function Home() {
     sessionStorage.setItem("bandActiveBandId", String(localSessionBandId));
   }, [currentUser, localSessionBandId, activeBandId]);
   const [showBandManagement, setShowBandManagement] = useState(false);
-  const [showNotificationCenter, setShowNotificationCenter] = useState(false);
   const [selectedManagementBandId, setSelectedManagementBandId] = useState<number | null>(null);
   const closeNavigationOverlays = () => {
     setShowMobileMore(false);
@@ -614,13 +613,6 @@ export default function Home() {
     enabled: selectedManagementBandId !== null,
     staleTime: 0,
   });
-  const unreadNotificationsQuery = trpc.band.getUnreadNotifications.useQuery({ bandId: activeBandId }, {
-    enabled: Boolean(currentUser) && bandScopedQueriesReady,
-    staleTime: 5_000,
-    refetchInterval: 15_000,
-    refetchOnWindowFocus: false,
-  });
-
   // tRPC queries
   // ref  // refetchInterval 降至 30 秒，依賴 Socket.IO 即時推送來更新資料
   // staleTime 30s 避免重新窗口焦點時不必要的重新載入
@@ -748,19 +740,6 @@ export default function Home() {
       void utils.workspaces.memberDirectory.invalidate();
       void utils.workspaces.list.invalidate();
     },
-  });
-  const acknowledgeNotificationMutation = trpc.band.acknowledgeNotification.useMutation({
-    onMutate: async ({ id }) => {
-      await utils.band.getUnreadNotifications.cancel();
-      const previous = utils.band.getUnreadNotifications.getData();
-      utils.band.getUnreadNotifications.setData(undefined, old => old?.filter(notification => notification.id !== id));
-      return { previous };
-    },
-    onError: (_error, _input, context) => {
-      utils.band.getUnreadNotifications.setData(undefined, context?.previous);
-      showToast("更新通知狀態失敗，已還原畫面", "error");
-    },
-    onSettled: () => void utils.band.getUnreadNotifications.invalidate(),
   });
   const optimisticEventIdRef = useRef(-1);
   const optimisticMemberIdRef = useRef(-1);
@@ -1499,18 +1478,6 @@ export default function Home() {
         onError: error => showToast(error.message || "更新會員 Band 失敗", "error"),
       },
     );
-  };
-
-  const handleAcknowledgeNotification = (id: number) => {
-    if (acknowledgeNotificationMutation.isPending) return;
-    const deviceId = localStorage.getItem("bandDeviceId") || (() => {
-      const generated = typeof crypto !== "undefined" && "randomUUID" in crypto
-        ? crypto.randomUUID()
-        : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      localStorage.setItem("bandDeviceId", generated);
-      return generated;
-    })();
-    acknowledgeNotificationMutation.mutate({ id, deviceId });
   };
 
   const prefetchViewData = useCallback(
@@ -4515,38 +4482,6 @@ export default function Home() {
         </div>
       )}
 
-      {/* Current Band Notification Center */}
-      {showNotificationCenter && currentUser && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[900] p-2 sm:p-4 backdrop-blur-sm overflow-y-auto">
-          <div className="glass-panel rounded-xl sm:rounded-2xl w-full max-w-xl p-4 sm:p-6 modal-enter shadow-2xl my-2 sm:my-4 max-h-[85vh] overflow-y-auto">
-            <div className="flex items-start justify-between gap-3 mb-4">
-              <div>
-                <h3 className="text-lg sm:text-xl font-bold text-gray-800 flex items-center gap-2"><i className="fas fa-bell text-amber-500" />通知中心</h3>
-                <p className="mt-1 text-xs text-amber-800">目前 Band：<strong>{workspacesQuery.data?.find(workspace => workspace.id === activeBandId)?.name ?? "目前 Band"}</strong></p>
-              </div>
-              <button onClick={() => setShowNotificationCenter(false)} className="text-gray-400 hover:text-gray-600 text-xl">✕</button>
-            </div>
-            <div className="space-y-2">
-              {(unreadNotificationsQuery.data ?? []).map(notification => (
-                <div key={notification.id} className="rounded-xl border border-amber-100 bg-amber-50/70 p-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="font-semibold text-gray-800">{notification.title}</p>
-                      <p className="mt-1 whitespace-pre-line text-sm text-gray-600">{notification.message}</p>
-                      <p className="mt-2 text-[11px] text-gray-400">{new Date(notification.createdAt).toLocaleString("zh-HK")}</p>
-                    </div>
-                    <button onClick={() => handleAcknowledgeNotification(notification.id)} className="shrink-0 rounded-lg bg-white px-2.5 py-1.5 text-xs font-medium text-amber-700 hover:bg-amber-100">已查看</button>
-                  </div>
-                </div>
-              ))}
-              {(unreadNotificationsQuery.data ?? []).length === 0 && (
-                <div className="py-10 text-center text-sm text-gray-500"><i className="fas fa-check-circle mb-2 block text-2xl text-green-500" />目前 Band 沒有未讀通知</div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* WhatsApp Guide Modal */}
       {showWhatsAppGuide && currentUser && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[900] p-2 sm:p-4 backdrop-blur-sm overflow-y-auto">
@@ -4671,19 +4606,6 @@ export default function Home() {
                     disabled={switchWorkspaceMutation.isPending}
                   />
                 )}
-                <button
-                  onClick={() => setShowNotificationCenter(true)}
-                  className="relative rounded-xl border border-amber-200 bg-white/80 px-3 py-2 text-amber-700 shadow-sm hover:bg-amber-50 transition-all"
-                  title="目前 Band 通知"
-                  aria-label="開啟目前 Band 通知"
-                >
-                  <i className="fas fa-bell" />
-                  {(unreadNotificationsQuery.data?.length ?? 0) > 0 && (
-                    <span className="absolute -right-1 -top-1 min-w-4 h-4 rounded-full bg-red-500 px-1 text-[10px] leading-4 text-white">
-                      {unreadNotificationsQuery.data?.length}
-                    </span>
-                  )}
-                </button>
                 <span className="hidden min-w-0 max-w-48 md:inline-flex break-words rounded-full bg-amber-50 px-3 py-1.5 text-xs font-semibold leading-5 text-amber-800">
                   {workspacesQuery.data?.find(workspace => workspace.id === activeBandId)?.name ?? "目前 Band"}
                 </span>
@@ -5490,7 +5412,7 @@ export default function Home() {
               <i className="fas fa-list text-base" aria-hidden="true" />
               <span>活動</span>
             </button>
-            {currentUser.role === "admin" ? (
+            {currentUser.role === "admin" && (
               <button
                 type="button"
                 onClick={() => handleMobileViewChange("members")}
@@ -5499,15 +5421,6 @@ export default function Home() {
               >
                 <i className="fas fa-users text-base" aria-hidden="true" />
                 <span>成員</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => { closeNavigationOverlays(); setShowNotificationCenter(true); }}
-                className="flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11px] font-semibold leading-4 text-gray-600 hover:bg-amber-100"
-              >
-                <i className="fas fa-bell text-base" aria-hidden="true" />
-                <span>通知</span>
               </button>
             )}
             <button
@@ -5556,14 +5469,6 @@ export default function Home() {
                   </button>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => { setShowMobileMore(false); setShowNotificationCenter(true); }}
-                    className="flex min-h-12 items-center gap-2 rounded-xl border border-amber-200 bg-white px-3 py-2 text-left text-sm font-medium text-gray-700 hover:bg-amber-100"
-                  >
-                    <i className="fas fa-bell w-5 text-center text-amber-700" aria-hidden="true" />
-                    通知中心
-                  </button>
                   {currentUser.role === "admin" && (
                     <button
                       type="button"

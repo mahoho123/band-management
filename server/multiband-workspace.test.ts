@@ -77,7 +77,9 @@ describe("local-only multi-band workspace foundation", () => {
     expect(home).toContain('utils.band.getEvents.invalidate()');
     expect(home).toContain('sessionStorage.setItem("bandActiveBandId"');
     expect(home).toContain("showBandManagement");
-    expect(home).toContain("showNotificationCenter");
+    expect(home).not.toContain("showNotificationCenter");
+    expect(home).not.toContain("通知中心");
+    expect(home).toContain("showPushNotificationSettings");
     expect(home).toContain("目前 Band");
     expect(home).toContain("selectedBandMemberId");
     expect(home).toContain("memberTargetBandId");
