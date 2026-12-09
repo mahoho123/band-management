@@ -4262,7 +4262,7 @@ export default function Home() {
                   <p className="text-xs text-blue-700 mb-2">直接選擇現有會員及目標 Band，完成後按套用。</p>
                   <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2">
                     <select value={selectedBandMemberId ?? ""} onChange={event => setSelectedBandMemberId(event.target.value ? Number(event.target.value) : null)} className="rounded-lg border border-blue-200 bg-white px-2 py-2 text-sm">
-                      <option value="">選擇會員</option>
+                      <option value="" disabled hidden>選擇會員</option>
                       {(memberDirectoryQuery.data ?? []).map(member => (
                         <option key={`${member.id}-${member.bandId}`} value={member.id}>{member.name}（{member.bandName}）</option>
                       ))}
