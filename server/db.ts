@@ -1,4 +1,4 @@
-import { eq, and } from "drizzle-orm";
+import { eq, and, gte, lte, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import { InsertUser, users, bandMembers, bandEvents, bandAttendance, bandHolidays, bandSystemData, bandNotifications, pushSubscriptions, BandMember, BandEvent, BandAttendance, BandHoliday, BandSystemData, BandNotification, PushSubscription, InsertBandMember, InsertBandEvent, InsertBandAttendance, InsertBandHoliday, InsertBandSystemData, InsertBandNotification, InsertPushSubscription } from "../drizzle/schema";
 import { ENV } from './_core/env';
@@ -140,19 +140,34 @@ export async function updateBandMember(id: number, data: Partial<BandMember>, ba
   return await db.update(bandMembers).set(values).where(and(eq(bandMembers.id, id), eq(bandMembers.bandId, bandId)));
 }
 
-export async function getBandEvents(bandId = 1) {
+export type BandEventDateRange = {
+  fromDate?: string;
+  toDate?: string;
+};
+
+export async function getBandEvents(bandId = 1, range: BandEventDateRange = {}) {
   const db = await getDb();
   if (!db) return [];
-  
-  // 使用單一查詢取得所有活動及出席記錄，消除 N+1 查詢問題
-  const [events, allAttendance] = await Promise.all([
-    db.select().from(bandEvents).where(eq(bandEvents.bandId, bandId)),
-    db.select({
-      eventId: bandAttendance.eventId,
-      memberId: bandAttendance.memberId,
-      status: bandAttendance.status,
-    }).from(bandAttendance).where(eq(bandAttendance.bandId, bandId)),
-  ]);
+
+  const eventConditions = [eq(bandEvents.bandId, bandId)];
+  if (range.fromDate) eventConditions.push(gte(bandEvents.date, range.fromDate));
+  if (range.toDate) eventConditions.push(lte(bandEvents.date, range.toDate));
+  const eventWhere = and(...eventConditions);
+  const events = await db.select().from(bandEvents).where(eventWhere);
+
+  // 無日期範圍時保持一次活動 query + 一次出席 query；有範圍時只讀取該範圍的 eventId，避免載入整個 Band 的出席資料。
+  const attendanceWhere = range.fromDate || range.toDate
+    ? events.length > 0
+      ? and(eq(bandAttendance.bandId, bandId), inArray(bandAttendance.eventId, events.map(event => event.id)))
+      : null
+    : eq(bandAttendance.bandId, bandId);
+  const allAttendance = attendanceWhere
+    ? await db.select({
+        eventId: bandAttendance.eventId,
+        memberId: bandAttendance.memberId,
+        status: bandAttendance.status,
+      }).from(bandAttendance).where(attendanceWhere)
+    : [];
   
   // 將出席記錄按 eventId 分組（使用字串 key 確保 JSON 序列化後一致）
   const attendanceByEvent: Record<number, Record<string, string>> = {};

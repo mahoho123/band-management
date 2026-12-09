@@ -519,9 +519,6 @@ interface ToastState {
 // MAIN APP COMPONENT
 // ============================================
 export default function Home() {
-  // 啟用實時同步
-  useRealtimeSync();
-
   const [, bandRouteParams] = useRoute("/band/:slug");
   const bandSlug = bandRouteParams?.slug;
 
@@ -541,6 +538,8 @@ export default function Home() {
     const parsed = saved ? Number(saved) : 1;
     return Number.isInteger(parsed) && parsed > 0 ? parsed : 1;
   });
+  // 只接收目前 active Band 的 realtime invalidation，避免跨 Band 廣播造成無效 refetch。
+  useRealtimeSync(activeBandId);
   const [loginBandId, setLoginBandId] = useState<number>(() => {
     const saved = sessionStorage.getItem("bandActiveBandId");
     const parsed = saved ? Number(saved) : 1;

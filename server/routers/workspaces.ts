@@ -165,7 +165,10 @@ export const workspaceRouter = router({
         Boolean(ctx.localAdmin),
       );
       if (!result) throw new TRPCError({ code: "FORBIDDEN", message: "你沒有來源或目標 Band 的管理權限" });
-      getIO()?.emit("member:transferred", result);
+      getIO()?.emit("member:transferred", {
+        ...result,
+        bandId: result.targetBandId,
+      });
       return result;
     }),
 

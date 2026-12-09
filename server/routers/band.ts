@@ -109,6 +109,19 @@ function formatTimeObjectTo12(
   return `${chinesePeriod} ${timeObj.hour}:${String(parseInt(timeObj.minute)).padStart(2, "0")}`;
 }
 
+function emitBandEvent(io: ReturnType<typeof getIO>, event: string, bandId: number, payload: Record<string, unknown> = {}) {
+  io?.sockets.emit(event, { ...payload, bandId });
+}
+
+function normalizeEventRange(input?: { month?: string; fromDate?: string; toDate?: string }) {
+  if (input?.month) {
+    const [year, month] = input.month.split("-").map(Number);
+    const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    return { fromDate: `${input.month}-01`, toDate: `${input.month}-${String(lastDay).padStart(2, "0")}` };
+  }
+  return { fromDate: input?.fromDate, toDate: input?.toDate };
+}
+
 export const bandRouter = router({
   // System Data
   logoutLocalSession: publicProcedure.mutation(({ ctx }) => {
@@ -132,9 +145,7 @@ export const bandRouter = router({
       const bandId = await resolveBandId(ctx);
       const result = await initBandSystemData(input.adminPassword, bandId);
       const io = getIO();
-      if (io) {
-        io.sockets.emit("system:updated");
-      }
+      emitBandEvent(io, "system:updated", bandId);
       return result;
     }),
 
@@ -144,9 +155,7 @@ export const bandRouter = router({
       const bandId = await resolveBandId(ctx);
       const result = await updateBandSystemData(input.adminPassword, bandId);
       const io = getIO();
-      if (io) {
-        io.sockets.emit("system:updated");
-      }
+      emitBandEvent(io, "system:updated", bandId);
       return result;
     }),
 
@@ -184,9 +193,7 @@ export const bandRouter = router({
       const bandId = await resolveBandId(ctx);
       const result = await updateViceAdminPassword(input.viceAdminPassword, bandId);
       const io = getIO();
-      if (io) {
-        io.sockets.emit("system:updated");
-      }
+      emitBandEvent(io, "system:updated", bandId);
       return { success: true, message: "副主席密碼已更新" };
     }),
 
@@ -326,9 +333,7 @@ export const bandRouter = router({
       const result = await addBandMember(member, bandId);
       deleteFromCache(CACHE_KEYS.BAND_MEMBERS(bandId));
       const io = getIO();
-      if (io) {
-        io.sockets.emit("member:added");
-      }
+      emitBandEvent(io, "member:added", bandId);
       return result;
     }),
 
@@ -349,9 +354,7 @@ export const bandRouter = router({
       const result = await updateBandMember(id, data, bandId);
       deleteFromCache(CACHE_KEYS.BAND_MEMBERS(bandId));
       const io = getIO();
-      if (io) {
-        io.sockets.emit("member:updated");
-      }
+      emitBandEvent(io, "member:updated", bandId);
       return result;
     }),
 
@@ -363,28 +366,34 @@ export const bandRouter = router({
       deleteFromCache(CACHE_KEYS.BAND_MEMBERS(bandId));
       clearCacheByPrefix(`band:${bandId}:attendance:`);
       const io = getIO();
-      if (io) {
-        io.sockets.emit("member:deleted");
-      }
+      emitBandEvent(io, "member:deleted", bandId);
       return result;
     }),
 
   // Events - 使用緩存
   getEvents: publicProcedure
-    .input(z.object({ bandId: z.number().int().positive() }).optional())
+    .input(z.object({
+      bandId: z.number().int().positive().optional(),
+      month: z.string().regex(/^\d{4}-\d{2}$/).optional(),
+      fromDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+      toDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    }).optional())
     .query(async ({ input, ctx }) => {
     const bandId = await resolveBandId(ctx, input?.bandId);
+    const range = normalizeEventRange(input);
+    const rangeKey = range.fromDate || range.toDate ? `${range.fromDate ?? ""}_${range.toDate ?? ""}` : null;
+    const cacheKey = rangeKey ? CACHE_KEYS.BAND_EVENTS_RANGE(bandId, rangeKey) : CACHE_KEYS.BAND_EVENTS(bandId);
     type EventWithAttendance = BandEvent & { attendance: Record<string, string> };
-    const cached = getFromCache<EventWithAttendance[]>(CACHE_KEYS.BAND_EVENTS(bandId));
+    const cached = getFromCache<EventWithAttendance[]>(cacheKey);
     if (cached) {
       return cached;
     }
-    return withInFlight(CACHE_KEYS.BAND_EVENTS(bandId), async () => {
-      const alreadyCached = getFromCache<EventWithAttendance[]>(CACHE_KEYS.BAND_EVENTS(bandId));
+    return withInFlight(cacheKey, async () => {
+      const alreadyCached = getFromCache<EventWithAttendance[]>(cacheKey);
       if (alreadyCached) return alreadyCached;
-      const events = await getBandEvents(bandId);
+      const events = await getBandEvents(bandId, range);
       if (events) {
-        setInCache(CACHE_KEYS.BAND_EVENTS(bandId), events);
+        setInCache(cacheKey, events);
       }
       return events;
     });
@@ -417,13 +426,12 @@ export const bandRouter = router({
       const bandId = await resolveBandId(ctx, input.bandId);
       const { bandId: _inputBandId, ...event } = input;
       const result = await addBandEvent(event, bandId);
-      deleteFromCache(CACHE_KEYS.BAND_EVENTS(bandId));
-      deleteFromCache(CACHE_KEYS.BAND_EVENTS_BY_DATE(bandId, input.date));
+      clearCacheByPrefix(`band:${bandId}:events`);
       const io = getIO();
       console.log('[Band Router] addEvent - io instance:', io ? 'exists' : 'null');
       if (io) {
         console.log('[Band Router] Emitting event:added');
-        io.sockets.emit("event:added");
+        emitBandEvent(io, "event:added", bandId);
       } else {
         console.log('[Band Router] WARNING: io is null, cannot emit event');
       }
@@ -471,14 +479,9 @@ export const bandRouter = router({
       const bandId = await resolveBandId(ctx, input.bandId);
       const { id, bandId: _inputBandId, ...data } = input;
       const result = await updateBandEvent(id, data, bandId);
-      deleteFromCache(CACHE_KEYS.BAND_EVENTS(bandId));
-      if (input.date) {
-        deleteFromCache(CACHE_KEYS.BAND_EVENTS_BY_DATE(bandId, input.date));
-      }
+      clearCacheByPrefix(`band:${bandId}:events`);
       const io = getIO();
-      if (io) {
-        io.sockets.emit("event:updated");
-      }
+      emitBandEvent(io, "event:updated", bandId);
       
       enqueueBackgroundTask("event-updated notification", async () => {
         const typeText = data.type === "rehearsal" ? "排練" : data.type === "performance" ? "演出" : data.type === "meeting" ? "會議" : "其他";
@@ -502,12 +505,10 @@ export const bandRouter = router({
       const bandId = await resolveBandId(ctx, input.bandId);
       const result = await deleteBandEvent(input.id, bandId);
       // 清除 EVENTS cache 和相關的 attendance cache
-      deleteFromCache(CACHE_KEYS.BAND_EVENTS(bandId));
+      clearCacheByPrefix(`band:${bandId}:events`);
       clearCacheByPrefix(`band:${bandId}:attendance:`);
       const io = getIO();
-      if (io) {
-        io.sockets.emit("event:deleted");
-      }
+      emitBandEvent(io, "event:deleted", bandId);
       enqueueBackgroundTask("event-deleted notification", async () => {
         await createNotification({
           bandId,
@@ -553,15 +554,13 @@ export const bandRouter = router({
       // Clear both attendance cache AND events cache so the next getEvents refetch
       // returns the updated attendance data instead of stale cached data.
       deleteFromCache(CACHE_KEYS.BAND_ATTENDANCE(bandId, input.eventId));
-      deleteFromCache(CACHE_KEYS.BAND_EVENTS(bandId));
+      clearCacheByPrefix(`band:${bandId}:events`);
       const io = getIO();
-      if (io) {
-        io.sockets.emit("attendance:changed", {
-          eventId: input.eventId,
-          memberId: input.memberId,
-          status: input.status,
-        });
-      }
+      emitBandEvent(io, "attendance:changed", bandId, {
+        eventId: input.eventId,
+        memberId: input.memberId,
+        status: input.status,
+      });
       
       if (input.status === "going" || input.status === "not-going" || input.status === "unknown") {
         queueAttendanceNotification({
@@ -589,9 +588,9 @@ export const bandRouter = router({
       for (const eventId of eventIds) {
         deleteFromCache(CACHE_KEYS.BAND_ATTENDANCE(bandId, eventId));
       }
-      deleteFromCache(CACHE_KEYS.BAND_EVENTS(bandId));
+      clearCacheByPrefix(`band:${bandId}:events`);
       for (const change of input.changes) {
-        io?.sockets.emit("attendance:changed", change);
+        emitBandEvent(io, "attendance:changed", bandId, change);
         queueAttendanceNotification({ ...change, bandId });
       }
       return {
@@ -621,12 +620,10 @@ export const bandRouter = router({
       const bandId = await resolveBandId(ctx, input.bandId);
       const res = await acknowledgeNotification(input.id, input.deviceId, bandId);
       const io = getIO();
-      if (io) {
-        io.sockets.emit("notification:acknowledged", {
-          id: input.id,
-          deviceId: input.deviceId,
-        });
-      }
+      emitBandEvent(io, "notification:acknowledged", bandId, {
+        id: input.id,
+        deviceId: input.deviceId,
+      });
       return { success: true };
     }),
 
@@ -660,9 +657,7 @@ export const bandRouter = router({
       const { bandId: _inputBandId, ...holiday } = input;
       const result = await addBandHoliday(holiday, resolvedBandId);
       const io = getIO();
-      if (io) {
-        io.sockets.emit("holiday:added");
-      }
+      emitBandEvent(io, "holiday:added", resolvedBandId);
       return result;
     }),
 

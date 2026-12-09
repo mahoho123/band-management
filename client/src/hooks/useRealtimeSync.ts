@@ -40,7 +40,13 @@ function getSocket(): Socket {
  * 實時同步 hook
  * 監聽 Socket.IO 事件並自動更新 tRPC 查詢緩存
  */
-export function useRealtimeSync() {
+type BandRealtimePayload = {
+  bandId?: number;
+  sourceBandId?: number;
+  targetBandId?: number;
+};
+
+export function useRealtimeSync(activeBandId?: number) {
   const queryClient = useQueryClient();
 
   useEffect(() => {
@@ -66,39 +72,54 @@ export function useRealtimeSync() {
         });
       }, 100);
     };
+    const isRelevantBandEvent = (data?: BandRealtimePayload) => {
+      if (activeBandId === undefined) return true;
+      if (data?.sourceBandId !== undefined || data?.targetBandId !== undefined) {
+        return data.sourceBandId === activeBandId || data.targetBandId === activeBandId;
+      }
+      return data?.bandId === activeBandId;
+    };
 
     // 事件監聽器映射
     const eventHandlers = {
-      'event:added': () => {
+      'event:added': (data?: BandRealtimePayload) => {
+        if (!isRelevantBandEvent(data)) return;
         console.log('[Realtime Sync] Event added, invalidating events query');
         scheduleInvalidation('events');
       },
-      'event:updated': () => {
+      'event:updated': (data?: BandRealtimePayload) => {
+        if (!isRelevantBandEvent(data)) return;
         console.log('[Realtime Sync] Event updated, invalidating events query');
         scheduleInvalidation('events');
       },
-      'event:deleted': () => {
+      'event:deleted': (data?: BandRealtimePayload) => {
+        if (!isRelevantBandEvent(data)) return;
         console.log('[Realtime Sync] Event deleted, invalidating events query');
         scheduleInvalidation('events');
       },
-      'member:added': () => {
+      'member:added': (data?: BandRealtimePayload) => {
+        if (!isRelevantBandEvent(data)) return;
         console.log('[Realtime Sync] Member added, invalidating members query');
         scheduleInvalidation('members');
       },
-      'member:updated': () => {
+      'member:updated': (data?: BandRealtimePayload) => {
+        if (!isRelevantBandEvent(data)) return;
         console.log('[Realtime Sync] Member updated, invalidating members query');
         scheduleInvalidation('members');
       },
-      'member:transferred': () => {
+      'member:transferred': (data?: BandRealtimePayload) => {
+        if (!isRelevantBandEvent(data)) return;
         console.log('[Realtime Sync] Member transferred, refreshing login and member queries');
         scheduleInvalidation('loginMembers');
         scheduleInvalidation('members');
       },
-      'member:deleted': () => {
+      'member:deleted': (data?: BandRealtimePayload) => {
+        if (!isRelevantBandEvent(data)) return;
         console.log('[Realtime Sync] Member deleted, invalidating members query');
         scheduleInvalidation('members');
       },
-      'attendance:changed': (data?: { eventId: number; memberId: number; status: string }) => {
+      'attendance:changed': (data?: { eventId: number; memberId: number; status: string } & BandRealtimePayload) => {
+        if (!isRelevantBandEvent(data)) return;
         console.log('[Realtime Sync] Attendance changed', data);
         if (data?.eventId && data?.memberId && data?.status) {
           // 直接更新 cache 中的 attendance，避免整個 refetch 造成 UI 閃爍
@@ -124,11 +145,13 @@ export function useRealtimeSync() {
           scheduleInvalidation('events');
         }
       },
-      'holiday:added': () => {
+      'holiday:added': (data?: BandRealtimePayload) => {
+        if (!isRelevantBandEvent(data)) return;
         console.log('[Realtime Sync] Holiday added, invalidating holidays query');
         scheduleInvalidation('holidays');
       },
-      'system:updated': () => {
+      'system:updated': (data?: BandRealtimePayload) => {
+        if (!isRelevantBandEvent(data)) return;
         console.log('[Realtime Sync] System updated, invalidating system data query');
         scheduleInvalidation('system');
       },
@@ -146,5 +169,5 @@ export function useRealtimeSync() {
         socket.off(event, handler as any);
       });
     };
-  }, [queryClient]);
+  }, [activeBandId, queryClient]);
 }
