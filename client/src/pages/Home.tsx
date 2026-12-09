@@ -553,14 +553,17 @@ export default function Home() {
     const parsed = saved ? Number(saved) : 1;
     return Number.isInteger(parsed) && parsed > 0 ? parsed : 1;
   });
+  const [loginBandSelected, setLoginBandSelected] = useState(() => Boolean(
+    localStorage.getItem("bandLastLoginBandId") || sessionStorage.getItem("bandActiveBandId"),
+  ));
   const loginBandsQuery = trpc.workspaces.loginList.useQuery(undefined, {
     staleTime: 0,
     refetchOnWindowFocus: true,
   });
   const loginMembersQuery = trpc.band.getLoginMembers.useQuery(
-    { bandId: loginBandId },
+    { bandId: loginBandId || 1 },
     {
-      enabled: !bandSlug || Boolean(loginBandsQuery.data?.some(band => band.slug === bandSlug)),
+      enabled: loginBandSelected && (!bandSlug || Boolean(loginBandsQuery.data?.some(band => band.slug === bandSlug))),
       staleTime: 0,
       refetchOnWindowFocus: true,
     }
@@ -1312,18 +1315,24 @@ export default function Home() {
       : undefined;
     if (routeBand && routeBand.id !== loginBandId) {
       setLoginBandId(routeBand.id);
+      setLoginBandSelected(true);
       setMemberLoginState(null);
       setMemberPasswordVisible(false);
       return;
     }
     if (available.length > 0 && !available.some(band => band.id === loginBandId)) {
       setLoginBandId(available[0].id);
+      setLoginBandSelected(false);
     }
-  }, [bandSlug, loginBandId, loginBandsQuery.data]);
+    if (available.length > 0 && !bandSlug && !loginBandSelected && loginBandId === 1 && !available.some(band => band.id === 1)) {
+      setLoginBandId(available[0].id);
+    }
+  }, [bandSlug, loginBandId, loginBandSelected, loginBandsQuery.data]);
 
   const handleLoginBandChange = (bandId: number) => {
-    if (bandId === loginBandId) return;
+    if (bandId === loginBandId && loginBandSelected) return;
     setLoginBandId(bandId);
+    setLoginBandSelected(true);
     setMemberLoginState(null);
     setMemberPasswordVisible(false);
     sessionStorage.setItem("bandActiveBandId", String(bandId));
@@ -3035,11 +3044,11 @@ export default function Home() {
                   <>
                     <div className="mb-3 sm:mb-4">
                       <label htmlFor="login-band" className="block text-sm sm:text-base font-semibold text-gray-800 mb-1.5">
-                        第一步：選擇樂隊
+                        選擇樂隊
                       </label>
                       <select
                         id="login-band"
-                        value={loginBandId > 0 ? String(loginBandId) : ""}
+                        value={loginBandSelected && loginBandId > 0 ? String(loginBandId) : ""}
                         onChange={e => handleLoginBandChange(Number(e.target.value))}
                         className="w-full px-3 py-2.5 border border-amber-300 rounded-xl bg-white text-gray-800 focus:ring-2 focus:ring-amber-400 outline-none text-sm sm:text-base"
                         disabled={loginBandsQuery.isLoading || (loginBandsQuery.data ?? []).length === 0}
@@ -3051,8 +3060,14 @@ export default function Home() {
                       </select>
                       {bandSlug && <p className="mt-1 text-xs text-amber-700">已按專屬網址自動選擇樂隊</p>}
                     </div>
+                    {!loginBandSelected ? (
+                      <p className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-3 text-sm text-amber-800">
+                        請先選擇樂隊
+                      </p>
+                    ) : (
+                    <>
                     <div className="mb-2 sm:mb-3 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2.5">
-                      <div className="text-xs text-amber-700">第二步：選擇成員名稱</div>
+                      <div className="text-xs text-amber-700">成員登入</div>
                       <div className="font-semibold text-amber-900 text-sm sm:text-base">{loginBandName}</div>
                     </div>
                     <div className="space-y-1.5 sm:space-y-2 max-h-48 sm:max-h-64 overflow-y-auto mb-2 sm:mb-4">
@@ -3099,6 +3114,8 @@ export default function Home() {
                       <i className="fas fa-user-plus mr-1 sm:mr-2" />
                       新成員註冊
                     </button>
+                    </>
+                    )}
                   </>
                 )}
               </div>
