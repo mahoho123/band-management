@@ -143,6 +143,16 @@ export async function deleteBandMember(id: number, bandId = 1) {
   return await db.update(bandMembers).set({ isDeleted: 1, deletedAt: new Date() }).where(and(eq(bandMembers.id, id), eq(bandMembers.bandId, bandId), eq(bandMembers.isDeleted, 0)));
 }
 
+export async function bulkDeleteBandMembers(ids: number[], bandId = 1) {
+  const db = await getDb();
+  const normalizedIds = [...new Set(ids)].filter(id => Number.isInteger(id) && id > 0).slice(0, 500);
+  if (!db || normalizedIds.length === 0) return { count: 0 };
+  const result = await db.update(bandMembers)
+    .set({ isDeleted: 1, deletedAt: new Date() })
+    .where(and(inArray(bandMembers.id, normalizedIds), eq(bandMembers.bandId, bandId), eq(bandMembers.isDeleted, 0)));
+  return { count: Number(result[0]?.affectedRows ?? 0) };
+}
+
 export async function getDeletedBandMembers(bandId = 1) {
   const db = await getDb();
   if (!db) return [];

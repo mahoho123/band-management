@@ -19,6 +19,7 @@ import {
   getBandMembersByName,
   addBandMember,
   deleteBandMember,
+  bulkDeleteBandMembers,
   getDeletedBandMembers,
   restoreBandMember,
   permanentlyDeleteBandMember,
@@ -558,6 +559,20 @@ export const bandRouter = router({
       await clearSharedCacheByPrefix(`band:${bandId}:attendance:`);
       const io = getIO();
       emitBandEvent(io, "member:deleted", bandId);
+      return result;
+    }),
+
+  bulkDeleteMembers: publicProcedure
+    .input(z.object({ ids: z.array(z.number().int().positive()).min(1).max(500), bandId: z.number().int().positive().optional() }))
+    .mutation(async ({ input, ctx }) => {
+      const bandId = await resolveBandId(ctx, input.bandId);
+      await requireBandPermission(ctx, bandId, "members.delete");
+      const result = await bulkDeleteBandMembers(input.ids, bandId);
+      deleteFromCache(CACHE_KEYS.BAND_MEMBERS(bandId));
+      await deleteFromSharedCache(CACHE_KEYS.BAND_MEMBERS(bandId));
+      clearCacheByPrefix(`band:${bandId}:attendance:`);
+      await clearSharedCacheByPrefix(`band:${bandId}:attendance:`);
+      emitBandEvent(getIO(), "member:deleted", bandId);
       return result;
     }),
 

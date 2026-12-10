@@ -1048,6 +1048,26 @@ export default function Home() {
       void utils.band.getMembers.invalidate();
     },
   });
+  const bulkDeleteMembersMutation = trpc.band.bulkDeleteMembers.useMutation({
+    onMutate: async ({ ids, bandId }) => {
+      const targetBandId = bandId ?? activeBandId;
+      await utils.band.getMembers.cancel({ bandId: targetBandId });
+      const previousMembers = utils.band.getMembers.getData({ bandId: targetBandId });
+      const idSet = new Set(ids);
+      utils.band.getMembers.setData({ bandId: targetBandId }, oldMembers => oldMembers?.filter(member => !idSet.has(member.id)));
+      return { previousMembers, targetBandId };
+    },
+    onError: (error, _input, context) => {
+      if (context) utils.band.getMembers.setData({ bandId: context.targetBandId }, context.previousMembers);
+      showToast(error.message || "批量停用失敗，已還原畫面", "error");
+    },
+    onSuccess: data => showToast(`已停用 ${data.count} 位會員`, "success"),
+    onSettled: (_data, _error, input) => {
+      setSelectedMemberIds(new Set());
+      void utils.band.getMembers.invalidate({ bandId: input.bandId ?? activeBandId });
+      void deletedMembersQuery.refetch();
+    },
+  });
   const addEventMutation = trpc.band.addEvent.useMutation({
     onMutate: async input => {
       await utils.band.getEvents.cancel();
@@ -1255,6 +1275,11 @@ export default function Home() {
   const [currentView, setCurrentView] = useState<
     "calendar" | "list" | "members"
   >("calendar");
+  const [memberSearch, setMemberSearch] = useState("");
+  const [memberStatusFilter, setMemberStatusFilter] = useState<"all" | "needs-password">("all");
+  const [memberPage, setMemberPage] = useState(1);
+  const [memberPageSize, setMemberPageSize] = useState(12);
+  const [selectedMemberIds, setSelectedMemberIds] = useState<Set<number>>(new Set());
   useEffect(() => {
     // Every view switch starts with navigation visible.
     setIsMobileNavVisible(true);
@@ -1478,6 +1503,29 @@ export default function Home() {
       staleTime: 0,
     },
   );
+  const filteredMembers = useMemo(() => {
+    const query = memberSearch.trim().toLocaleLowerCase();
+    return (membersQuery.data ?? []).filter(member => {
+      if (memberStatusFilter === "needs-password" && member.hasPassword !== false) return false;
+      if (!query) return true;
+      return `${member.name} ${member.instrument ?? ""}`.toLocaleLowerCase().includes(query);
+    });
+  }, [membersQuery.data, memberSearch, memberStatusFilter]);
+  const memberTotalPages = Math.max(1, Math.ceil(filteredMembers.length / memberPageSize));
+  const visibleMembers = filteredMembers.slice((memberPage - 1) * memberPageSize, memberPage * memberPageSize);
+  const visibleMemberIds = visibleMembers.map(member => member.id);
+  const allVisibleMembersSelected = visibleMemberIds.length > 0 && visibleMemberIds.every(id => selectedMemberIds.has(id));
+  useEffect(() => {
+    setMemberPage(1);
+    setSelectedMemberIds(new Set());
+  }, [activeBandId, memberSearch, memberStatusFilter, memberPageSize]);
+  useEffect(() => {
+    if (memberPage > memberTotalPages) setMemberPage(memberTotalPages);
+    setSelectedMemberIds(previous => {
+      const next = new Set([...previous].filter(id => (membersQuery.data ?? []).some(member => member.id === id)));
+      return next.size === previous.size ? previous : next;
+    });
+  }, [memberPage, memberTotalPages, membersQuery.data]);
   const restoreMemberMutation = trpc.band.restoreMember.useMutation({
     onSuccess: async () => {
       await Promise.all([
@@ -5799,6 +5847,22 @@ export default function Home() {
 
             {/* WhatsApp Number Settings */}
 
+            <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50/70 p-3">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <input type="search" value={memberSearch} onChange={event => setMemberSearch(event.target.value)} placeholder="搜尋姓名或樂器" aria-label="搜尋會員姓名或樂器" className="min-w-0 flex-1 rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-amber-400" />
+                <select value={memberStatusFilter} onChange={event => setMemberStatusFilter(event.target.value as "all" | "needs-password")} aria-label="篩選會員狀態" className="rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-amber-400">
+                  <option value="all">全部會員</option>
+                  <option value="needs-password">未設定密碼</option>
+                </select>
+                <select value={memberPageSize} onChange={event => setMemberPageSize(Number(event.target.value))} aria-label="每頁顯示會員數量" className="rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-amber-400">
+                  {[12, 24, 48].map(size => <option key={size} value={size}>每頁 {size} 人</option>)}
+                </select>
+              </div>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-amber-900">
+                <label className="flex items-center gap-2 font-medium"><input type="checkbox" checked={allVisibleMembersSelected} onChange={event => setSelectedMemberIds(previous => { const next = new Set(previous); visibleMemberIds.forEach(id => event.target.checked ? next.add(id) : next.delete(id)); return next; })} aria-label="選取目前頁面所有會員" />選取目前頁面 ({selectedMemberIds.size})</label>
+                {hasPermission("members.delete") && <button type="button" disabled={selectedMemberIds.size === 0 || bulkDeleteMembersMutation.isPending} onClick={() => { const ids = [...selectedMemberIds]; if (window.confirm(`確定停用已選取的 ${ids.length} 位會員？資料會保留在垃圾桶，可稍後還原。`)) bulkDeleteMembersMutation.mutate({ ids, bandId: activeBandId }); }} className="rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">{bulkDeleteMembersMutation.isPending ? "停用中…" : "批量停用選取會員"}</button>}
+              </div>
+            </div>
             {/* Month Filter for Attendance Statistics */}
             {/* Month Filter - Same as List View */}
             <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 mb-3 sm:mb-5 flex-wrap items-start sm:items-center">
@@ -5811,14 +5875,14 @@ export default function Home() {
               />
             </div>
 
-            {(membersQuery.data || []).length === 0 ? (
+            {filteredMembers.length === 0 ? (
               <div className="text-center py-12 text-gray-500">
                 <i className="fas fa-users text-4xl mb-3 text-gray-300 block" />
-                <p>暫無成員</p>
+                <p>{(membersQuery.data || []).length === 0 ? "暫無成員" : "找不到符合條件的會員"}</p>
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {(membersQuery.data || []).map(member => {
+                {visibleMembers.map(member => {
                   // Filter events by selected month
                   const monthEvents = (eventsQuery.data || []).filter(
                     (e: BandEvent) => {
@@ -5849,7 +5913,8 @@ export default function Home() {
                       className="bg-white rounded-xl p-4 shadow-sm border border-gray-200 hover:border-amber-200 transition-all"
                     >
                       <div className="flex items-start justify-between">
-                        <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <input type="checkbox" checked={selectedMemberIds.has(member.id)} onChange={event => setSelectedMemberIds(previous => { const next = new Set(previous); if (event.target.checked) next.add(member.id); else next.delete(member.id); return next; })} aria-label={`選取會員 ${member.name}`} />
                           <MemberAvatar member={member} className="h-12 w-12 rounded-xl font-bold text-lg shadow-sm" />
                           <div>
                             <h4 className="font-bold text-gray-800">
@@ -5904,6 +5969,11 @@ export default function Home() {
                 })}
               </div>
             )}
+            {filteredMembers.length > 0 && <div className="mt-5 flex items-center justify-center gap-3 text-sm text-gray-600">
+              <button type="button" disabled={memberPage <= 1} onClick={() => setMemberPage(page => Math.max(1, page - 1))} className="rounded-lg border border-gray-200 bg-white px-3 py-2 disabled:opacity-40">上一頁</button>
+              <span>第 {memberPage} / {memberTotalPages} 頁，共 {filteredMembers.length} 位</span>
+              <button type="button" disabled={memberPage >= memberTotalPages} onClick={() => setMemberPage(page => Math.min(memberTotalPages, page + 1))} className="rounded-lg border border-gray-200 bg-white px-3 py-2 disabled:opacity-40">下一頁</button>
+            </div>}
             {hasPermission("members.delete") && (
               <section className="mt-6 rounded-xl border border-red-200 bg-red-50/60 p-4">
                 <div className="mb-3 flex min-w-0 items-center justify-between gap-3">
