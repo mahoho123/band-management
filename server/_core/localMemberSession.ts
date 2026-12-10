@@ -18,7 +18,7 @@ type LocalMemberSession = {
 };
 
 type LocalViceAdminSession = {
-  memberId: 0;
+  memberId: number;
   bandId: number;
   role: "vice-admin";
   name: string;
@@ -75,12 +75,12 @@ export async function issueLocalAdminSession(res: Response, req: Request, name =
   }, LOCAL_MEMBER_SESSION_MS);
 }
 
-export async function issueLocalViceAdminSession(res: Response, req: Request, bandId = 1) {
+export async function issueLocalViceAdminSession(res: Response, req: Request, bandId = 1, memberId = 0, name = "副主席") {
   return issueSession(res, req, LOCAL_VICE_ADMIN_COOKIE_NAME, {
-    memberId: 0,
+    memberId,
     bandId,
     role: "vice-admin",
-    name: "副主席",
+    name,
   });
 }
 

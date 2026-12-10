@@ -64,15 +64,18 @@ describe("local-only multi-band workspace foundation", () => {
     expect(router).toContain("requireBandManager");
   });
 
-  it("treats admin membership as one Band-scoped vice chair", () => {
+  it("selects a Band-local member as the Band-scoped vice chair", () => {
     expect(router).toContain('role: z.enum(["owner", "admin", "member"])');
     expect(router).toContain("副主席");
+    expect(router).toContain("setLocalViceChair:");
+    expect(router).toContain("setBandViceAdminMember");
     const workspaceDb = readFileSync(resolve(root, "server/workspaceDb.ts"), "utf8");
-    expect(workspaceDb).toContain('eq(bandMemberships.role, "admin")');
-    expect(workspaceDb).toContain('set({ role: "member" })');
-    expect(home).toContain("trpc.workspaces.memberships.useQuery");
-    expect(home).toContain("trpc.workspaces.setMembership.useMutation");
-    expect(home).toContain("設為副主席");
+    expect(workspaceDb).toContain("viceAdminMemberId: bands.viceAdminMemberId");
+    expect(home).toContain("trpc.workspaces.memberDirectory.useQuery");
+    expect(home).toContain("trpc.workspaces.setLocalViceChair.useMutation");
+    expect(home).toContain("localViceChairCandidates");
+    expect(home).not.toContain("managementMembershipsQuery");
+    expect(home).toContain("設定為副主席");
     expect(home).toContain("解除副主席");
   });
 

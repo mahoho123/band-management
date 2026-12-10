@@ -30,6 +30,7 @@ import {
   getBandHolidays,
   addBandHoliday,
   getBandSystemData,
+  setBandViceAdminMember,
   initBandSystemData,
   updateBandSystemData,
   updateViceAdminPassword,
@@ -272,13 +273,17 @@ export const bandRouter = router({
         if (!isHashedPassword(member.password)) {
           await updateBandMember(member.id, { password: input.password }, member.bandId);
         }
+        const band = await getBand(member.bandId);
+        const isViceAdmin = band?.viceAdminMemberId === member.id;
         await clearLocalMemberSession(ctx.res, ctx.req);
-        const sessionToken = await issueLocalMemberSession(ctx.res, ctx.req, {
-          memberId: member.id,
-          bandId: member.bandId,
-          role: "member",
-          name: member.name,
-        });
+        const sessionToken = isViceAdmin
+          ? await issueLocalViceAdminSession(ctx.res, ctx.req, member.bandId, member.id, member.name)
+          : await issueLocalMemberSession(ctx.res, ctx.req, {
+              memberId: member.id,
+              bandId: member.bandId,
+              role: "member",
+              name: member.name,
+            });
         // Notify admin after the successful response path, without blocking login.
         enqueueBackgroundTask("member-login notification", async () => {
           const now = new Date();
@@ -300,7 +305,14 @@ export const bandRouter = router({
             badge: '/logo.png',
           }, member.bandId);
         });
-        return { success: true, message: "成員密碼驗證成功", bandId: member.bandId, memberId: member.id, sessionToken };
+        return {
+          success: true,
+          message: isViceAdmin ? "副主席登入成功" : "成員密碼驗證成功",
+          bandId: member.bandId,
+          memberId: member.id,
+          role: isViceAdmin ? "vice-admin" as const : "member" as const,
+          sessionToken,
+        };
       }
       return { success: false, message: "成員密碼錯誤" };
     }),

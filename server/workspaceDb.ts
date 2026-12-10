@@ -13,6 +13,7 @@ export async function listAccessibleBands(userId: number) {
       slug: bands.slug,
       logoUrl: bands.logoUrl,
       primaryColor: bands.primaryColor,
+      viceAdminMemberId: bands.viceAdminMemberId,
       isActive: bands.isActive,
       role: bandMemberships.role,
       membershipStatus: bandMemberships.status,
@@ -41,6 +42,7 @@ export async function listManagedBands(userId: number, isGlobalManager = false, 
       slug: bands.slug,
       logoUrl: bands.logoUrl,
       primaryColor: bands.primaryColor,
+      viceAdminMemberId: bands.viceAdminMemberId,
       isActive: bands.isActive,
       role: bandMemberships.role,
       membershipStatus: bandMemberships.status,
@@ -55,13 +57,19 @@ export async function listManagedBands(userId: number, isGlobalManager = false, 
         slug: bands.slug,
         logoUrl: bands.logoUrl,
         primaryColor: bands.primaryColor,
+        viceAdminMemberId: bands.viceAdminMemberId,
         isActive: bands.isActive,
         role: bandMemberships.role,
         membershipStatus: bandMemberships.status,
       })
       .from(bands)
       .leftJoin(bandMemberships, and(eq(bandMemberships.bandId, bands.id), eq(bandMemberships.userId, userId)));
-    return activeOnly ? globalQuery.where(eq(bands.isActive, 1)) : globalQuery;
+    const rows = await (activeOnly ? globalQuery.where(eq(bands.isActive, 1)) : globalQuery);
+    return rows.map(row => ({
+      ...row,
+      role: row.role ?? "member" as const,
+      membershipStatus: row.membershipStatus ?? "active" as const,
+    }));
   }
   return query.where(and(eq(bandMemberships.userId, userId), eq(bandMemberships.status, "active")));
 }

@@ -42,7 +42,7 @@ describe("instant interaction contract", () => {
   it("keeps workspace controls scoped to an action key", () => {
     expect(homeSource).toContain('workspacePendingKeys.has("create")');
     expect(homeSource).toContain("workspacePendingKeys.has(`rename:${selectedManagementBandId ?? \"none\"}`)");
-    expect(homeSource).toContain("workspacePendingKeys.has(`membership:${managementMembershipBandId}:${membership.userId}`)");
+    expect(homeSource).toContain("setLocalViceChairMutation.isPending");
     expect(homeSource).not.toContain("disabled={createWorkspaceMutation.isPending}");
     expect(homeSource).not.toContain("disabled={deleteWorkspaceMutation.isPending}");
     expect(homeSource).not.toContain("disabled={setMembershipMutation.isPending}");

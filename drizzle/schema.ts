@@ -33,6 +33,7 @@ export const bands = mysqlTable("bands", {
   slug: varchar("slug", { length: 120 }).notNull().unique(),
   logoUrl: text("logoUrl"),
   primaryColor: varchar("primaryColor", { length: 32 }).default("#D4A017").notNull(),
+  viceAdminMemberId: int("viceAdminMemberId"),
   isActive: int("isActive").default(1).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
@@ -159,6 +160,7 @@ export const bandSystemData = mysqlTable("band_system_data", {
   bandId: int("bandId").notNull().default(1),
   adminPassword: varchar("adminPassword", { length: 255 }).notNull(),
   viceAdminPassword: varchar("viceAdminPassword", { length: 255 }),
+  viceAdminMemberId: int("viceAdminMemberId"),
   isSetup: int("isSetup").default(0).notNull(),
   adminSubscription: text("adminSubscription"), // JSON string for admin's push subscription
   createdAt: timestamp("createdAt").defaultNow().notNull(),

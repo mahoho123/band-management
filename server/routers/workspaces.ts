@@ -21,6 +21,7 @@ import {
   setBandMembership,
   updateBandWorkspace,
 } from "../workspaceDb";
+import { setBandViceAdminMember } from "../db";
 import { getMyBandPermissionMap, isPermissionKey, listBandRolePermissions, requireGlobalChairman, setBandRolePermission, type PermissionKey, type PermissionRole } from "../permissions";
 
 function currentUserId(user: { id: number | string }) {
@@ -212,6 +213,21 @@ export const workspaceRouter = router({
         throw new TRPCError({ code: "BAD_REQUEST", message: "不能由此介面新增另一位主管；每隊副主席請選擇副主席角色" });
       }
       return setBandMembership(input);
+    }),
+
+  setLocalViceChair: publicProcedure
+    .input(z.object({
+      bandId: z.number().int().positive(),
+      memberId: z.number().int().positive().nullable(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      await requireBandManager(ctx, input.bandId);
+      const result = await setBandViceAdminMember(input.bandId, input.memberId);
+      if (!result) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "所選會員不存在或不屬於此 Band" });
+      }
+      getIO()?.sockets.emit("system:updated", { bandId: input.bandId });
+      return result;
     }),
 
   memberDirectory: publicProcedure.query(async ({ ctx }) => {

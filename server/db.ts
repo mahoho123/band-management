@@ -1,6 +1,6 @@
 import { eq, and, gte, lte, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { InsertUser, users, bandMembers, bandEvents, bandAttendance, bandHolidays, bandSystemData, bandNotifications, pushSubscriptions, BandMember, BandEvent, BandAttendance, BandHoliday, BandSystemData, BandNotification, PushSubscription, InsertBandMember, InsertBandEvent, InsertBandAttendance, InsertBandHoliday, InsertBandSystemData, InsertBandNotification, InsertPushSubscription } from "../drizzle/schema";
+import { InsertUser, users, bands, bandMembers, bandEvents, bandAttendance, bandHolidays, bandSystemData, bandNotifications, pushSubscriptions, BandMember, BandEvent, BandAttendance, BandHoliday, BandSystemData, BandNotification, PushSubscription, InsertBandMember, InsertBandEvent, InsertBandAttendance, InsertBandHoliday, InsertBandSystemData, InsertBandNotification, InsertPushSubscription } from "../drizzle/schema";
 import { ENV } from './_core/env';
 import { hashPassword, isHashedPassword, verifyPassword } from './_core/passwords';
 import { desc } from "drizzle-orm";
@@ -262,6 +262,27 @@ export async function getBandSystemData(bandId = 1) {
   if (!db) return null;
   const result = await db.select().from(bandSystemData).where(eq(bandSystemData.bandId, bandId)).limit(1);
   return result.length > 0 ? result[0] : null;
+}
+
+export async function setBandViceAdminMember(bandId: number, memberId: number | null) {
+  const db = await getDb();
+  if (!db) return null;
+  if (memberId !== null) {
+    const member = await db.select({ id: bandMembers.id })
+      .from(bandMembers)
+      .where(and(eq(bandMembers.id, memberId), eq(bandMembers.bandId, bandId)))
+      .limit(1);
+    if (!member[0]) return null;
+  }
+  const band = await db.select({ id: bands.id })
+    .from(bands)
+    .where(eq(bands.id, bandId))
+    .limit(1);
+  if (!band[0]) return null;
+  await db.update(bands)
+    .set({ viceAdminMemberId: memberId, updatedAt: new Date() })
+    .where(eq(bands.id, bandId));
+  return { bandId, memberId } as const;
 }
 
 export async function migratePlaintextPasswords(): Promise<void> {

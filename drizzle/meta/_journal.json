@@ -162,6 +162,20 @@
       "when": 1796846564507,
       "tag": "0022_fat_valkyrie",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "5",
+      "when": 1796886649616,
+      "tag": "0023_striped_sentry",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "5",
+      "when": 1796886834744,
+      "tag": "0024_pale_night_thrasher",
+      "breakpoints": true
     }
   ]
 }
