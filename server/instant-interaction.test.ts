@@ -47,4 +47,10 @@ describe("instant interaction contract", () => {
     expect(homeSource).not.toContain("disabled={deleteWorkspaceMutation.isPending}");
     expect(homeSource).not.toContain("disabled={setMembershipMutation.isPending}");
   });
+
+  it("uses the photo/file picker for registration avatars instead of camera capture", () => {
+    expect(homeSource).toContain('accept="image/jpeg,image/png,image/webp,image/gif"');
+    expect(homeSource).not.toContain('capture="environment"');
+    expect(homeSource).not.toContain('capture="user"');
+  });
 });

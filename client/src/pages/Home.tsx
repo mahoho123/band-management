@@ -3438,7 +3438,6 @@ export default function Home() {
                     <input
                       type="file"
                       accept="image/jpeg,image/png,image/webp,image/gif"
-                      capture="environment"
                       disabled={isAvatarProcessing}
                       onChange={e => {
                         void handleRegisterAvatarChange(e.target.files?.[0]);
