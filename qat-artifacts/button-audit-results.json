@@ -1,0 +1,186 @@
+{
+  "summary": {
+    "generatedAt": "2026-12-10T08:15:21.310Z",
+    "baseUrl": "https://3000-imegn53v2o93n572zwnor-bf16b134.sg1.manus.computer",
+    "buttonRows": 17,
+    "executed": 9,
+    "passed": 6,
+    "skipped": 8,
+    "passRate": 66.67,
+    "under100ms": 5,
+    "under100Rate": 55.56,
+    "averageMs": 104,
+    "issues": 3,
+    "consoleErrors": 0,
+    "pageErrors": 0,
+    "networkErrors": 0
+  },
+  "rows": [
+    {
+      "page": "登入頁",
+      "viewport": "桌面 1280x720",
+      "button": "稍後提示",
+      "visual": "pointerdown/active 事件已觸發",
+      "response": "畫面文字、彈窗或提示有變化",
+      "ms": 89,
+      "status": "通過"
+    },
+    {
+      "page": "登入頁",
+      "viewport": "桌面 1280x720",
+      "button": "成員登入",
+      "visual": "可見及可點擊",
+      "response": "為避免修改正式資料，未執行破壞性提交",
+      "ms": null,
+      "status": "跳過",
+      "note": "需要已登入角色及測試資料才可安全執行"
+    },
+    {
+      "page": "登入頁",
+      "viewport": "桌面 1280x720",
+      "button": "副主席",
+      "visual": "pointerdown/active 事件已觸發",
+      "response": "畫面文字、彈窗或提示有變化",
+      "ms": 93,
+      "status": "通過"
+    },
+    {
+      "page": "登入頁",
+      "viewport": "桌面 1280x720",
+      "button": "主管登入",
+      "visual": "可見及可點擊",
+      "response": "為避免修改正式資料，未執行破壞性提交",
+      "ms": null,
+      "status": "跳過",
+      "note": "需要已登入角色及測試資料才可安全執行"
+    },
+    {
+      "page": "登入頁",
+      "viewport": "桌面 1280x720",
+      "button": "顯示密碼",
+      "visual": "pointerdown/active 事件已觸發",
+      "response": "按鈕事件完成，頁面無需轉場",
+      "ms": 88,
+      "status": "需優化"
+    },
+    {
+      "page": "登入頁",
+      "viewport": "桌面 1280x720",
+      "button": "登入",
+      "visual": "可見及可點擊",
+      "response": "為避免修改正式資料，未執行破壞性提交",
+      "ms": null,
+      "status": "跳過",
+      "note": "需要已登入角色及測試資料才可安全執行"
+    },
+    {
+      "page": "登入頁",
+      "viewport": "桌面 1280x720",
+      "button": "新成員註冊",
+      "visual": "可見及可點擊",
+      "response": "為避免修改正式資料，未執行破壞性提交",
+      "ms": null,
+      "status": "跳過",
+      "note": "需要已登入角色及測試資料才可安全執行"
+    },
+    {
+      "page": "登入彈窗",
+      "viewport": "桌面 1280x720",
+      "button": "登入（空白欄位）",
+      "visual": "欄位原生 required／錯誤阻止提交",
+      "response": "瀏覽器阻止空白提交",
+      "ms": 137,
+      "status": "需優化"
+    },
+    {
+      "page": "登入彈窗",
+      "viewport": "桌面 1280x720",
+      "button": "登入（錯誤密碼連點 5 次）",
+      "visual": "按鈕立即進入提交狀態並避免靜默失敗",
+      "response": "有錯誤訊息或登入狀態提示",
+      "ms": 111,
+      "status": "通過",
+      "note": "沒有建立或修改資料"
+    },
+    {
+      "page": "登入頁",
+      "viewport": "手機 375x812",
+      "button": "成員登入",
+      "visual": "可見及可點擊",
+      "response": "為避免修改正式資料，未執行破壞性提交",
+      "ms": null,
+      "status": "跳過",
+      "note": "需要已登入角色及測試資料才可安全執行"
+    },
+    {
+      "page": "登入頁",
+      "viewport": "手機 375x812",
+      "button": "副主席",
+      "visual": "pointerdown/active 事件已觸發",
+      "response": "畫面文字、彈窗或提示有變化",
+      "ms": 98,
+      "status": "通過"
+    },
+    {
+      "page": "登入頁",
+      "viewport": "手機 375x812",
+      "button": "主管登入",
+      "visual": "可見及可點擊",
+      "response": "為避免修改正式資料，未執行破壞性提交",
+      "ms": null,
+      "status": "跳過",
+      "note": "需要已登入角色及測試資料才可安全執行"
+    },
+    {
+      "page": "登入頁",
+      "viewport": "手機 375x812",
+      "button": "顯示密碼",
+      "visual": "pointerdown/active 事件已觸發",
+      "response": "按鈕事件完成，頁面無需轉場",
+      "ms": 90,
+      "status": "通過"
+    },
+    {
+      "page": "登入頁",
+      "viewport": "手機 375x812",
+      "button": "登入",
+      "visual": "可見及可點擊",
+      "response": "為避免修改正式資料，未執行破壞性提交",
+      "ms": null,
+      "status": "跳過",
+      "note": "需要已登入角色及測試資料才可安全執行"
+    },
+    {
+      "page": "登入頁",
+      "viewport": "手機 375x812",
+      "button": "新成員註冊",
+      "visual": "可見及可點擊",
+      "response": "為避免修改正式資料，未執行破壞性提交",
+      "ms": null,
+      "status": "跳過",
+      "note": "需要已登入角色及測試資料才可安全執行"
+    },
+    {
+      "page": "登入彈窗",
+      "viewport": "手機 375x812",
+      "button": "登入（空白欄位）",
+      "visual": "欄位原生 required／錯誤阻止提交",
+      "response": "瀏覽器阻止空白提交",
+      "ms": 111,
+      "status": "需優化"
+    },
+    {
+      "page": "登入彈窗",
+      "viewport": "手機 375x812",
+      "button": "登入（錯誤密碼連點 5 次）",
+      "visual": "按鈕立即進入提交狀態並避免靜默失敗",
+      "response": "有錯誤訊息或登入狀態提示",
+      "ms": 118,
+      "status": "通過",
+      "note": "沒有建立或修改資料"
+    }
+  ],
+  "consoleErrors": [],
+  "pageErrors": [],
+  "networkErrors": []
+}

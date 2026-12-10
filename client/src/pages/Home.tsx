@@ -2073,6 +2073,16 @@ export default function Home() {
   const handleViceAdminLogin = (e: React.FormEvent) => {
     e.preventDefault();
     if (verifyViceAdminPasswordMutation.isPending) return;
+    if (!loginBandSelected || loginBandId <= 0) {
+      setLoginError("請先選擇樂隊");
+      showToast("請先選擇樂隊", "error");
+      return;
+    }
+    if (!viceAdminLoginPassword.trim()) {
+      setLoginError("請輸入副主席密碼");
+      showToast("請輸入副主席密碼", "error");
+      return;
+    }
     verifyViceAdminPasswordMutation.mutate(
       { password: viceAdminLoginPassword, bandId: loginBandId },
       {
@@ -3370,6 +3380,7 @@ export default function Home() {
                     id="vice-login-band"
                     value={loginBandSelected && loginBandId > 0 ? String(loginBandId) : ""}
                     onChange={e => handleLoginBandChange(Number(e.target.value))}
+                    aria-invalid={Boolean(loginError && (!loginBandSelected || loginBandId <= 0))}
                     className="w-full px-3 sm:px-4 py-2.5 sm:py-3 border border-amber-300 rounded-lg sm:rounded-xl bg-white text-gray-800 focus:ring-2 focus:ring-amber-400 outline-none text-sm sm:text-base md:text-lg"
                     disabled={loginBandsQuery.isLoading || (loginBandsQuery.data ?? []).length === 0}
                   >
@@ -3388,6 +3399,7 @@ export default function Home() {
                     required
                     value={viceAdminLoginPassword}
                     onChange={e => setViceAdminLoginPassword(e.target.value)}
+                    aria-invalid={Boolean(loginError && !viceAdminLoginPassword.trim())}
                     className="w-full px-3 sm:px-4 py-2.5 sm:py-3 border border-gray-300 rounded-lg sm:rounded-xl focus:ring-2 focus:ring-amber-400 outline-none text-sm sm:text-base md:text-lg"
                     placeholder="輸入副主席密碼"
                   />

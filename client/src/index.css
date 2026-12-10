@@ -648,9 +648,6 @@ input[type="reset"] {
   transition-duration: 50ms !important;
   transition-timing-function: linear !important;
   cursor: pointer;
-  will-change: transform, background-color, border-color;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
   user-select: none;
   -webkit-user-select: none;
   touch-action: manipulation;
@@ -678,8 +675,24 @@ button:disabled,
 [role="button"]:disabled,
 input:disabled {
   transition: none !important;
-  will-change: auto;
   cursor: not-allowed;
+}
+
+/* 無效操作要即時可見：由表單或元件設定 aria-invalid 時統一呈現紅色邊框與短促提示。 */
+input[aria-invalid="true"],
+select[aria-invalid="true"],
+textarea[aria-invalid="true"],
+[role="combobox"][aria-invalid="true"] {
+  border-color: rgb(239 68 68) !important;
+  box-shadow: 0 0 0 2px rgb(254 202 202) !important;
+}
+
+input[aria-invalid="true"]:focus,
+select[aria-invalid="true"]:focus,
+textarea[aria-invalid="true"]:focus,
+[role="combobox"][aria-invalid="true"]:focus {
+  outline: 2px solid rgb(248 113 113);
+  outline-offset: 1px;
 }
 
 /* 確保 shadcn/ui 組件也受影響 */
@@ -781,13 +794,12 @@ canvas {
   max-width: 100%;
 }
 
-/* Keep non-layout interaction feedback on the compositor. */
+/* Avoid forcing every control onto its own compositor layer on mobile devices. */
 .interactive,
 button,
 a,
 [role="button"] {
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
+  -webkit-tap-highlight-color: transparent;
 }
 
 @media (prefers-reduced-motion: reduce) {
