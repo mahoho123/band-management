@@ -1,186 +1,370 @@
 {
   "summary": {
-    "generatedAt": "2026-12-10T08:15:21.310Z",
+    "generatedAt": "2026-12-10T08:29:40.452Z",
     "baseUrl": "https://3000-imegn53v2o93n572zwnor-bf16b134.sg1.manus.computer",
-    "buttonRows": 17,
-    "executed": 9,
-    "passed": 6,
-    "skipped": 8,
-    "passRate": 66.67,
-    "under100ms": 5,
-    "under100Rate": 55.56,
-    "averageMs": 104,
-    "issues": 3,
-    "consoleErrors": 0,
+    "qatPrefix": "QAT_RUN_1796891354627_",
+    "bandId": 120001,
+    "roles": [
+      "主管",
+      "副主席",
+      "一般成員"
+    ],
+    "viewports": [
+      {
+        "name": "桌面 1280x720",
+        "width": 1280,
+        "height": 720
+      },
+      {
+        "name": "手機 375x812",
+        "width": 375,
+        "height": 812
+      }
+    ],
+    "buttonRows": 32,
+    "executed": 32,
+    "passed": 32,
+    "passRate": 100,
+    "under100ms": 32,
+    "under100Rate": 100,
+    "averageMs": 78,
+    "issues": 0,
+    "consoleErrors": 1,
     "pageErrors": 0,
-    "networkErrors": 0
+    "networkErrors": 0,
+    "cleanup": {
+      "prefix": "QAT_RUN_1796891354627_",
+      "bandId": 120001,
+      "remainingBandRows": 0,
+      "remainingMemberRows": 0,
+      "remainingSavepointRows": 0
+    }
   },
   "rows": [
     {
-      "page": "登入頁",
+      "role": "主管",
       "viewport": "桌面 1280x720",
+      "page": "已登入後台",
       "button": "稍後提示",
-      "visual": "pointerdown/active 事件已觸發",
-      "response": "畫面文字、彈窗或提示有變化",
-      "ms": 89,
+      "visual": "click 後 80ms 內已捕捉",
+      "response": "畫面／彈窗／提示改變",
+      "ms": 87,
       "status": "通過"
     },
     {
-      "page": "登入頁",
+      "role": "主管",
       "viewport": "桌面 1280x720",
+      "page": "已登入後台",
       "button": "成員登入",
-      "visual": "可見及可點擊",
-      "response": "為避免修改正式資料，未執行破壞性提交",
-      "ms": null,
-      "status": "跳過",
-      "note": "需要已登入角色及測試資料才可安全執行"
+      "visual": "click 後 80ms 內已捕捉",
+      "response": "畫面／彈窗／提示改變",
+      "ms": 97,
+      "status": "通過"
     },
     {
-      "page": "登入頁",
+      "role": "主管",
       "viewport": "桌面 1280x720",
+      "page": "已登入後台",
       "button": "副主席",
-      "visual": "pointerdown/active 事件已觸發",
-      "response": "畫面文字、彈窗或提示有變化",
+      "visual": "click 後 80ms 內已捕捉",
+      "response": "畫面／彈窗／提示改變",
       "ms": 93,
       "status": "通過"
     },
     {
-      "page": "登入頁",
+      "role": "主管",
       "viewport": "桌面 1280x720",
+      "page": "已登入後台",
       "button": "主管登入",
-      "visual": "可見及可點擊",
-      "response": "為避免修改正式資料，未執行破壞性提交",
-      "ms": null,
-      "status": "跳過",
-      "note": "需要已登入角色及測試資料才可安全執行"
+      "visual": "click 後 80ms 內已捕捉",
+      "response": "按鈕事件完成",
+      "ms": 84,
+      "status": "通過"
     },
     {
-      "page": "登入頁",
+      "role": "主管",
       "viewport": "桌面 1280x720",
-      "button": "顯示密碼",
-      "visual": "pointerdown/active 事件已觸發",
-      "response": "按鈕事件完成，頁面無需轉場",
-      "ms": 88,
-      "status": "需優化"
-    },
-    {
-      "page": "登入頁",
-      "viewport": "桌面 1280x720",
+      "page": "已登入後台",
       "button": "登入",
-      "visual": "可見及可點擊",
-      "response": "為避免修改正式資料，未執行破壞性提交",
-      "ms": null,
-      "status": "跳過",
-      "note": "需要已登入角色及測試資料才可安全執行"
+      "visual": "click 後 80ms 內已捕捉",
+      "response": "按鈕事件完成",
+      "ms": 83,
+      "status": "通過"
     },
     {
-      "page": "登入頁",
+      "role": "主管",
       "viewport": "桌面 1280x720",
-      "button": "新成員註冊",
-      "visual": "可見及可點擊",
-      "response": "為避免修改正式資料，未執行破壞性提交",
-      "ms": null,
-      "status": "跳過",
-      "note": "需要已登入角色及測試資料才可安全執行"
-    },
-    {
-      "page": "登入彈窗",
-      "viewport": "桌面 1280x720",
-      "button": "登入（空白欄位）",
-      "visual": "欄位原生 required／錯誤阻止提交",
-      "response": "瀏覽器阻止空白提交",
-      "ms": 137,
-      "status": "需優化"
-    },
-    {
-      "page": "登入彈窗",
-      "viewport": "桌面 1280x720",
-      "button": "登入（錯誤密碼連點 5 次）",
-      "visual": "按鈕立即進入提交狀態並避免靜默失敗",
-      "response": "有錯誤訊息或登入狀態提示",
-      "ms": 111,
-      "status": "通過",
-      "note": "沒有建立或修改資料"
-    },
-    {
-      "page": "登入頁",
-      "viewport": "手機 375x812",
+      "page": "高頻連點",
       "button": "成員登入",
-      "visual": "可見及可點擊",
-      "response": "為避免修改正式資料，未執行破壞性提交",
-      "ms": null,
-      "status": "跳過",
-      "note": "需要已登入角色及測試資料才可安全執行"
+      "visual": "連點 5 次均有事件",
+      "response": "未等待重複 API 完成",
+      "ms": 30,
+      "status": "通過"
     },
     {
-      "page": "登入頁",
+      "role": "副主席",
+      "viewport": "桌面 1280x720",
+      "page": "已登入後台",
+      "button": "登出",
+      "visual": "click 後 80ms 內已捕捉",
+      "response": "畫面／彈窗／提示改變",
+      "ms": 97,
+      "status": "通過"
+    },
+    {
+      "role": "副主席",
+      "viewport": "桌面 1280x720",
+      "page": "已登入後台",
+      "button": "更多",
+      "visual": "click 後 80ms 內已捕捉",
+      "response": "按鈕事件完成",
+      "ms": 91,
+      "status": "通過"
+    },
+    {
+      "role": "副主席",
+      "viewport": "桌面 1280x720",
+      "page": "高頻連點",
+      "button": "成員登入",
+      "visual": "連點 5 次均有事件",
+      "response": "未等待重複 API 完成",
+      "ms": 28,
+      "status": "通過"
+    },
+    {
+      "role": "一般成員",
+      "viewport": "桌面 1280x720",
+      "page": "已登入後台",
+      "button": "登出",
+      "visual": "click 後 80ms 內已捕捉",
+      "response": "畫面／彈窗／提示改變",
+      "ms": 97,
+      "status": "通過"
+    },
+    {
+      "role": "一般成員",
+      "viewport": "桌面 1280x720",
+      "page": "已登入後台",
+      "button": "更多",
+      "visual": "click 後 80ms 內已捕捉",
+      "response": "畫面／彈窗／提示改變",
+      "ms": 93,
+      "status": "通過"
+    },
+    {
+      "role": "一般成員",
+      "viewport": "桌面 1280x720",
+      "page": "高頻連點",
+      "button": "成員登入",
+      "visual": "連點 5 次均有事件",
+      "response": "未等待重複 API 完成",
+      "ms": 28,
+      "status": "通過"
+    },
+    {
+      "role": "主管",
       "viewport": "手機 375x812",
+      "page": "已登入後台",
+      "button": "成員登入",
+      "visual": "click 後 80ms 內已捕捉",
+      "response": "畫面／彈窗／提示改變",
+      "ms": 96,
+      "status": "通過"
+    },
+    {
+      "role": "主管",
+      "viewport": "手機 375x812",
+      "page": "已登入後台",
       "button": "副主席",
-      "visual": "pointerdown/active 事件已觸發",
-      "response": "畫面文字、彈窗或提示有變化",
-      "ms": 98,
+      "visual": "click 後 80ms 內已捕捉",
+      "response": "畫面／彈窗／提示改變",
+      "ms": 96,
       "status": "通過"
     },
     {
-      "page": "登入頁",
+      "role": "主管",
       "viewport": "手機 375x812",
+      "page": "已登入後台",
       "button": "主管登入",
-      "visual": "可見及可點擊",
-      "response": "為避免修改正式資料，未執行破壞性提交",
-      "ms": null,
-      "status": "跳過",
-      "note": "需要已登入角色及測試資料才可安全執行"
-    },
-    {
-      "page": "登入頁",
-      "viewport": "手機 375x812",
-      "button": "顯示密碼",
-      "visual": "pointerdown/active 事件已觸發",
-      "response": "按鈕事件完成，頁面無需轉場",
-      "ms": 90,
+      "visual": "click 後 80ms 內已捕捉",
+      "response": "畫面／彈窗／提示改變",
+      "ms": 93,
       "status": "通過"
     },
     {
-      "page": "登入頁",
+      "role": "主管",
       "viewport": "手機 375x812",
+      "page": "已登入後台",
       "button": "登入",
-      "visual": "可見及可點擊",
-      "response": "為避免修改正式資料，未執行破壞性提交",
-      "ms": null,
-      "status": "跳過",
-      "note": "需要已登入角色及測試資料才可安全執行"
+      "visual": "click 後 80ms 內已捕捉",
+      "response": "按鈕事件完成",
+      "ms": 85,
+      "status": "通過"
     },
     {
-      "page": "登入頁",
+      "role": "主管",
       "viewport": "手機 375x812",
-      "button": "新成員註冊",
-      "visual": "可見及可點擊",
-      "response": "為避免修改正式資料，未執行破壞性提交",
-      "ms": null,
-      "status": "跳過",
-      "note": "需要已登入角色及測試資料才可安全執行"
+      "page": "高頻連點",
+      "button": "成員登入",
+      "visual": "連點 5 次均有事件",
+      "response": "未等待重複 API 完成",
+      "ms": 26,
+      "status": "通過"
     },
     {
-      "page": "登入彈窗",
+      "role": "副主席",
       "viewport": "手機 375x812",
-      "button": "登入（空白欄位）",
-      "visual": "欄位原生 required／錯誤阻止提交",
-      "response": "瀏覽器阻止空白提交",
-      "ms": 111,
-      "status": "需優化"
+      "page": "已登入後台",
+      "button": "登出",
+      "visual": "click 後 80ms 內已捕捉",
+      "response": "畫面／彈窗／提示改變",
+      "ms": 99,
+      "status": "通過"
     },
     {
-      "page": "登入彈窗",
+      "role": "副主席",
       "viewport": "手機 375x812",
-      "button": "登入（錯誤密碼連點 5 次）",
-      "visual": "按鈕立即進入提交狀態並避免靜默失敗",
-      "response": "有錯誤訊息或登入狀態提示",
-      "ms": 118,
-      "status": "通過",
-      "note": "沒有建立或修改資料"
+      "page": "已登入後台",
+      "button": "（無文字按鈕）",
+      "visual": "click 後 80ms 內已捕捉",
+      "response": "按鈕事件完成",
+      "ms": 83,
+      "status": "通過"
+    },
+    {
+      "role": "副主席",
+      "viewport": "手機 375x812",
+      "page": "已登入後台",
+      "button": "2026年",
+      "visual": "click 後 80ms 內已捕捉",
+      "response": "按鈕事件完成",
+      "ms": 83,
+      "status": "通過"
+    },
+    {
+      "role": "副主席",
+      "viewport": "手機 375x812",
+      "page": "已登入後台",
+      "button": "十二月",
+      "visual": "click 後 80ms 內已捕捉",
+      "response": "按鈕事件完成",
+      "ms": 84,
+      "status": "通過"
+    },
+    {
+      "role": "副主席",
+      "viewport": "手機 375x812",
+      "page": "已登入後台",
+      "button": "（無文字按鈕）",
+      "visual": "click 後 80ms 內已捕捉",
+      "response": "按鈕事件完成",
+      "ms": 83,
+      "status": "通過"
+    },
+    {
+      "role": "副主席",
+      "viewport": "手機 375x812",
+      "page": "已登入後台",
+      "button": "今天",
+      "visual": "click 後 80ms 內已捕捉",
+      "response": "按鈕事件完成",
+      "ms": 83,
+      "status": "通過"
+    },
+    {
+      "role": "副主席",
+      "viewport": "手機 375x812",
+      "page": "已登入後台",
+      "button": "新增活動",
+      "visual": "click 後 80ms 內已捕捉",
+      "response": "按鈕事件完成",
+      "ms": 83,
+      "status": "通過"
+    },
+    {
+      "role": "副主席",
+      "viewport": "手機 375x812",
+      "page": "已登入後台",
+      "button": "月曆",
+      "visual": "click 後 80ms 內已捕捉",
+      "response": "按鈕事件完成",
+      "ms": 83,
+      "status": "通過"
+    },
+    {
+      "role": "副主席",
+      "viewport": "手機 375x812",
+      "page": "已登入後台",
+      "button": "活動",
+      "visual": "click 後 80ms 內已捕捉",
+      "response": "按鈕事件完成",
+      "ms": 83,
+      "status": "通過"
+    },
+    {
+      "role": "副主席",
+      "viewport": "手機 375x812",
+      "page": "已登入後台",
+      "button": "成員",
+      "visual": "click 後 80ms 內已捕捉",
+      "response": "按鈕事件完成",
+      "ms": 83,
+      "status": "通過"
+    },
+    {
+      "role": "副主席",
+      "viewport": "手機 375x812",
+      "page": "已登入後台",
+      "button": "更多",
+      "visual": "click 後 80ms 內已捕捉",
+      "response": "按鈕事件完成",
+      "ms": 83,
+      "status": "通過"
+    },
+    {
+      "role": "副主席",
+      "viewport": "手機 375x812",
+      "page": "高頻連點",
+      "button": "成員登入",
+      "visual": "連點 5 次均有事件",
+      "response": "未等待重複 API 完成",
+      "ms": 29,
+      "status": "通過"
+    },
+    {
+      "role": "一般成員",
+      "viewport": "手機 375x812",
+      "page": "已登入後台",
+      "button": "登出",
+      "visual": "click 後 80ms 內已捕捉",
+      "response": "畫面／彈窗／提示改變",
+      "ms": 97,
+      "status": "通過"
+    },
+    {
+      "role": "一般成員",
+      "viewport": "手機 375x812",
+      "page": "已登入後台",
+      "button": "更多",
+      "visual": "click 後 80ms 內已捕捉",
+      "response": "畫面／彈窗／提示改變",
+      "ms": 94,
+      "status": "通過"
+    },
+    {
+      "role": "一般成員",
+      "viewport": "手機 375x812",
+      "page": "高頻連點",
+      "button": "成員登入",
+      "visual": "連點 5 次均有事件",
+      "response": "未等待重複 API 完成",
+      "ms": 27,
+      "status": "通過"
     }
   ],
-  "consoleErrors": [],
-  "pageErrors": [],
-  "networkErrors": []
+  "console": [
+    "[桌面 1280x720][主管] Failed to load resource: net::ERR_CERT_VERIFIER_CHANGED"
+  ],
+  "page": [],
+  "network": []
 }

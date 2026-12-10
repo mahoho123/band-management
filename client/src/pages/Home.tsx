@@ -1315,6 +1315,7 @@ export default function Home() {
   const [showEventModal, setShowEventModal] = useState(false);
   const [loginTab, setLoginTab] = useState<"member" | "admin" | "vice-admin">("member");
   const [loginError, setLoginError] = useState<string | null>(null);
+  const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
   // Toast
   const [toast, setToast] = useState<ToastState>({
@@ -1951,8 +1952,13 @@ export default function Home() {
   const handleAdminLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (verifyAdminPasswordMutation.isPending) return;
+    if (!loginBandSelected || loginBandId <= 0) {
+      setLoginError("請先選擇樂隊");
+      showToast("請先選擇樂隊", "error");
+      return;
+    }
     verifyAdminPasswordMutation.mutate(
-      { password: adminLoginPassword },
+      { password: adminLoginPassword, bandId: loginBandId },
       {
         onSuccess: result => {
           if (result.success) {
@@ -1964,8 +1970,8 @@ export default function Home() {
             };
             setCurrentUser(user);
             sessionStorage.setItem("bandCurrentUser", JSON.stringify(user));
-            setActiveBandId(1);
-            sessionStorage.setItem("bandActiveBandId", "1");
+            setActiveBandId(result.bandId ?? loginBandId);
+            sessionStorage.setItem("bandActiveBandId", String(result.bandId ?? loginBandId));
             setShowLoginModal(false);
             setAdminLoginPassword("");
             setAutoEnableNotifications(false);
@@ -2145,13 +2151,18 @@ export default function Home() {
   // ============================================
   const handleRegister = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!regName.trim()) return showToast("請輸入名稱", "error");
-    if (regPassword.length < 4)
-      return showToast("密碼最少需要4個字元", "error");
-    if (regPassword !== regConfirm)
-      return showToast("兩次輸入的密碼不一致", "error");
-    if (membersQuery.data?.some(m => m.name === regName.trim()))
-      return showToast("此名稱已被使用", "error");
+    const errors: Record<string, string> = {};
+    if (!regName.trim()) errors.regName = "請輸入名稱";
+    if (regPassword.length < 4) errors.regPassword = "密碼最少需要4個字元";
+    if (!regConfirm) errors.regConfirm = "請再次輸入密碼";
+    else if (regPassword !== regConfirm) errors.regConfirm = "兩次輸入的密碼不一致";
+    if (membersQuery.data?.some(m => m.name === regName.trim())) errors.regName = "此名稱已被使用";
+    if (Object.keys(errors).length > 0) {
+      setFormErrors(prev => ({ ...prev, ...errors }));
+      showToast(Object.values(errors)[0], "error");
+      return;
+    }
+    setFormErrors(prev => ({ ...prev, regName: "", regPassword: "", regConfirm: "" }));
     if (registerMemberMutation.isPending || isAvatarProcessing) return;
 
     registerMemberMutation.mutate(
@@ -2288,8 +2299,16 @@ export default function Home() {
 
   const handleSaveEvent = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!eventTitle.trim()) return showToast("請輸入活動名稱", "error");
-    if (!eventDate) return showToast("請選擇日期", "error");
+    const errors: Record<string, string> = {};
+    if (!eventTitle.trim()) errors.eventTitle = "請輸入活動名稱";
+    if (!eventDate) errors.eventDate = "請選擇日期";
+    if (!eventLocation.trim()) errors.eventLocation = "請輸入活動地點";
+    if (Object.keys(errors).length > 0) {
+      setFormErrors(prev => ({ ...prev, ...errors }));
+      showToast(Object.values(errors)[0], "error");
+      return;
+    }
+    setFormErrors(prev => ({ ...prev, eventTitle: "", eventDate: "", eventLocation: "" }));
 
     // Determine mode: check if user filled in specific times
     // If both hour and minute are filled for both start and end, it's specific time mode
@@ -3307,6 +3326,8 @@ export default function Home() {
                     required
                     autoComplete="username"
                     value={memberLoginState?.memberName ?? ""}
+                    aria-invalid={Boolean(loginError && !(memberLoginState?.memberName ?? "").trim())}
+                    aria-describedby="member-login-name-error"
                     onChange={e => {
                       setLoginError(null);
                       setMemberLoginState(prev => ({
@@ -3317,6 +3338,7 @@ export default function Home() {
                     className="w-full px-3 sm:px-4 py-2.5 sm:py-3 border border-gray-300 rounded-lg sm:rounded-xl focus:ring-2 focus:ring-amber-400 outline-none text-sm sm:text-base md:text-lg"
                     placeholder="輸入姓名"
                   />
+                  {loginError && !(memberLoginState?.memberName ?? "").trim() && <p id="member-login-name-error" className="mt-1 text-sm text-red-600">請輸入姓名</p>}
                 </div>
                 <div>
                   <label htmlFor="member-login-password" className="block text-sm sm:text-base md:text-lg font-medium text-gray-700 mb-1.5 sm:mb-2">
@@ -3328,6 +3350,8 @@ export default function Home() {
                     required
                     autoComplete="current-password"
                     value={memberLoginState?.password ?? ""}
+                    aria-invalid={Boolean(loginError && !(memberLoginState?.password ?? "").trim())}
+                    aria-describedby="member-login-password-error"
                     onChange={e => {
                       setLoginError(null);
                       setMemberLoginState(prev => ({
@@ -3338,10 +3362,13 @@ export default function Home() {
                     className="w-full px-3 sm:px-4 py-2.5 sm:py-3 border border-gray-300 rounded-lg sm:rounded-xl focus:ring-2 focus:ring-amber-400 outline-none text-sm sm:text-base md:text-lg"
                     placeholder="輸入密碼"
                   />
+                  {loginError && !(memberLoginState?.password ?? "").trim() && <p id="member-login-password-error" className="mt-1 text-sm text-red-600">請輸入密碼</p>}
                 </div>
                 <button
                   type="button"
                   onClick={() => setMemberPasswordVisible(value => !value)}
+                  aria-pressed={memberPasswordVisible}
+                  aria-label={memberPasswordVisible ? "隱藏密碼" : "顯示密碼"}
                   className="text-sm text-amber-700 hover:text-amber-900"
                 >
                   <i className={`fas ${memberPasswordVisible ? "fa-eye-slash" : "fa-eye"} mr-1`} />
@@ -3418,6 +3445,25 @@ export default function Home() {
                 className="space-y-2 sm:space-y-3 md:space-y-4"
               >
                 <div>
+                  <label htmlFor="admin-login-band" className="block text-sm sm:text-base md:text-lg font-medium text-gray-700 mb-1.5 sm:mb-2">
+                    選擇樂隊
+                  </label>
+                  <select
+                    id="admin-login-band"
+                    value={loginBandSelected && loginBandId > 0 ? String(loginBandId) : ""}
+                    onChange={e => handleLoginBandChange(Number(e.target.value))}
+                    aria-invalid={Boolean(loginError && (!loginBandSelected || loginBandId <= 0))}
+                    className="w-full px-3 sm:px-4 py-2.5 sm:py-3 border border-amber-300 rounded-lg sm:rounded-xl bg-white text-gray-800 focus:ring-2 focus:ring-amber-400 outline-none text-sm sm:text-base md:text-lg"
+                    disabled={loginBandsQuery.isLoading || (loginBandsQuery.data ?? []).length === 0}
+                  >
+                    <option value="" disabled hidden>選擇樂隊</option>
+                    {(loginBandsQuery.data ?? []).map(band => (
+                      <option key={band.id} value={band.id}>{band.name}</option>
+                    ))}
+                  </select>
+                  {loginError && (!loginBandSelected || loginBandId <= 0) && <p className="mt-1 text-sm text-red-600">請先選擇樂隊</p>}
+                </div>
+                <div>
                   <label className="block text-sm sm:text-base md:text-lg font-medium text-gray-700 mb-1.5 sm:mb-2">
                     主管密碼
                   </label>
@@ -3473,10 +3519,16 @@ export default function Home() {
                   type="text"
                   required
                   value={regName}
-                  onChange={e => setRegName(e.target.value)}
+                  aria-invalid={Boolean(formErrors.regName)}
+                  aria-describedby="register-name-error"
+                  onChange={e => {
+                    setRegName(e.target.value);
+                    setFormErrors(prev => ({ ...prev, regName: "" }));
+                  }}
                   className="w-full px-3 sm:px-4 py-2 sm:py-2.5 md:py-3 border border-gray-300 rounded-lg sm:rounded-xl focus:ring-2 focus:ring-amber-400 outline-none text-sm sm:text-base md:text-lg"
                   placeholder="輸入名稱"
                 />
+                {formErrors.regName && <p id="register-name-error" className="mt-1 text-sm text-red-600">{formErrors.regName}</p>}
               </div>
               <div>
                 <label className="block text-sm sm:text-base md:text-lg font-medium text-gray-700 mb-1.5 sm:mb-2">
@@ -3552,11 +3604,17 @@ export default function Home() {
                   type="password"
                   required
                   value={regPassword}
-                  onChange={e => setRegPassword(e.target.value)}
+                  aria-invalid={Boolean(formErrors.regPassword)}
+                  aria-describedby="register-password-error"
+                  onChange={e => {
+                    setRegPassword(e.target.value);
+                    setFormErrors(prev => ({ ...prev, regPassword: "" }));
+                  }}
                   className="w-full px-3 sm:px-4 py-2 sm:py-2.5 md:py-3 border border-gray-300 rounded-lg sm:rounded-xl focus:ring-2 focus:ring-amber-400 outline-none text-sm sm:text-base md:text-lg"
                   placeholder="最少4個字元"
                   minLength={4}
                 />
+                {formErrors.regPassword && <p id="register-password-error" className="mt-1 text-sm text-red-600">{formErrors.regPassword}</p>}
               </div>
               <div>
                 <label className="block text-sm sm:text-base md:text-lg font-medium text-gray-700 mb-1.5 sm:mb-2">
@@ -3566,10 +3624,16 @@ export default function Home() {
                   type="password"
                   required
                   value={regConfirm}
-                  onChange={e => setRegConfirm(e.target.value)}
+                  aria-invalid={Boolean(formErrors.regConfirm)}
+                  aria-describedby="register-confirm-error"
+                  onChange={e => {
+                    setRegConfirm(e.target.value);
+                    setFormErrors(prev => ({ ...prev, regConfirm: "" }));
+                  }}
                   className="w-full px-3 sm:px-4 py-2 sm:py-2.5 md:py-3 border border-gray-300 rounded-lg sm:rounded-xl focus:ring-2 focus:ring-amber-400 outline-none text-sm sm:text-base md:text-lg"
                   placeholder="再次輸入密碼"
                 />
+                {formErrors.regConfirm && <p id="register-confirm-error" className="mt-1 text-sm text-red-600">{formErrors.regConfirm}</p>}
               </div>
               <button
                 type="submit"
@@ -3656,9 +3720,15 @@ export default function Home() {
                     type="text"
                     required
                     value={eventTitle}
-                    onChange={e => setEventTitle(e.target.value)}
+                    aria-invalid={Boolean(formErrors.eventTitle)}
+                    aria-describedby="event-title-error"
+                    onChange={e => {
+                      setEventTitle(e.target.value);
+                      setFormErrors(prev => ({ ...prev, eventTitle: "" }));
+                    }}
                     className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-amber-400 outline-none text-base sm:text-lg"
                   />
+                  {formErrors.eventTitle && <p id="event-title-error" className="mt-1 text-sm text-red-600">{formErrors.eventTitle}</p>}
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                   <div>
@@ -3669,12 +3739,16 @@ export default function Home() {
                       type="date"
                       required
                       value={eventDate}
+                      aria-invalid={Boolean(formErrors.eventDate)}
+                      aria-describedby="event-date-error"
                       onChange={e => {
                         setEventDate(e.target.value);
                         checkDateHolidayFor(e.target.value);
+                        setFormErrors(prev => ({ ...prev, eventDate: "" }));
                       }}
                       className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-amber-400 outline-none text-base sm:text-lg"
                     />
+                    {formErrors.eventDate && <p id="event-date-error" className="mt-1 text-sm text-red-600">{formErrors.eventDate}</p>}
                     {dateHolidayWarning && (
                       <p className="text-sm sm:text-base text-amber-600 mt-1">
                         <i className="fas fa-exclamation-triangle mr-1" />
@@ -3796,9 +3870,15 @@ export default function Home() {
                     type="text"
                     required
                     value={eventLocation}
-                    onChange={e => setEventLocation(e.target.value)}
+                    aria-invalid={Boolean(formErrors.eventLocation)}
+                    aria-describedby="event-location-error"
+                    onChange={e => {
+                      setEventLocation(e.target.value);
+                      setFormErrors(prev => ({ ...prev, eventLocation: "" }));
+                    }}
                     className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-amber-400 outline-none text-base sm:text-lg"
                   />
+                  {formErrors.eventLocation && <p id="event-location-error" className="mt-1 text-sm text-red-600">{formErrors.eventLocation}</p>}
                 </div>
                 <div>
                   <label className="block text-base sm:text-lg font-medium text-gray-700 mb-2">

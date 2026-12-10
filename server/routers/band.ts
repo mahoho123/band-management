@@ -197,10 +197,10 @@ export const bandRouter = router({
 
   // Password Verification
   verifyAdminPassword: publicProcedure
-    .input(z.object({ password: z.string() }))
+    .input(z.object({ password: z.string(), bandId: z.number().int().positive().optional() }))
     .mutation(async ({ input, ctx }) => {
       assertPasswordRateLimit(`admin:${getRequestIdentifier(ctx.req)}`);
-      const bandId = await resolveBandId(ctx);
+      const bandId = input.bandId ?? await resolveBandId(ctx);
       const systemData = await getBandSystemData(bandId);
       if (!systemData) {
         return { success: false, message: "系統未初始化" };
