@@ -5247,7 +5247,7 @@ export default function Home() {
           </div>
 
           {/* Navigation */}
-          <div className="hidden min-w-0 gap-1 sm:gap-2 mt-3 sm:mt-4 md:mt-5 pt-3 sm:pt-4 md:pt-5 border-t border-gray-100 flex-wrap md:flex">
+          <div className="hidden" aria-hidden="true">
             {hasPermission("calendar.view") && <button
               onClick={() => setCurrentView("calendar")}
               onPointerEnter={() => prefetchViewData("calendar")}
