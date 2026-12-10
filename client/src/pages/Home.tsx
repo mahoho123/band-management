@@ -964,13 +964,13 @@ export default function Home() {
       );
       return { optimisticMemberId: optimisticMember.id };
     },
-    onError: (_error, _input, context) => {
+    onError: (error, _input, context) => {
       if (context?.optimisticMemberId !== undefined) {
         utils.band.getMembers.setData(undefined, oldMembers =>
           oldMembers?.filter(member => member.id !== context.optimisticMemberId)
         );
       }
-      showToast("新增成員失敗，已還原畫面", "error");
+      showToast(`${error.message || "新增成員失敗"}；畫面已還原`, "error");
     },
     onSettled: () => {
       void utils.band.getMembers.invalidate();
