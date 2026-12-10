@@ -460,6 +460,39 @@ export const bandRouter = router({
       return result;
     }),
 
+  registerMember: publicProcedure
+    .input(z.object({
+      name: z.string().trim().min(1).max(255),
+      instrument: z.string().trim().max(255).optional(),
+      color: z.string().default("blue"),
+      password: z.string().min(4),
+      avatarDataUrl: z.string().nullable().optional(),
+      bandId: z.number().int().positive().optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const bandId = input.bandId ?? 1;
+      const band = await getBand(bandId);
+      if (!band || band.isActive !== 1) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "此 Band 目前未開放註冊" });
+      }
+      const existing = await getBandMembersByName(input.name);
+      if (existing.some(member => member.bandId === bandId)) {
+        throw new TRPCError({ code: "CONFLICT", message: "此名稱已被使用" });
+      }
+      const avatarUrl = input.avatarDataUrl ? await storeAvatarDataUrl(input.avatarDataUrl, bandId) : null;
+      const result = await addBandMember({
+        name: input.name,
+        instrument: input.instrument ?? "",
+        color: input.color,
+        password: input.password,
+        avatarUrl,
+      }, bandId);
+      deleteFromCache(CACHE_KEYS.BAND_MEMBERS(bandId));
+      await deleteFromSharedCache(CACHE_KEYS.BAND_MEMBERS(bandId));
+      emitBandEvent(getIO(), "member:added", bandId);
+      return result;
+    }),
+
   addMember: publicProcedure
     .input(
       z.object({

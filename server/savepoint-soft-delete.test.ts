@@ -20,6 +20,8 @@ describe("soft-delete and savepoint safety contracts", () => {
   });
 
   it("exposes guarded trash operations and emergency restore flow", () => {
+    expect(bandRouter).toContain("registerMember:");
+    expect(bandRouter).toContain("此 Band 目前未開放註冊");
     expect(bandRouter).toContain("deletedMembers:");
     expect(bandRouter).toContain("restoreMember:");
     expect(bandRouter).toContain("permanentlyDeleteMember:");

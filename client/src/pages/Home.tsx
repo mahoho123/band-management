@@ -944,6 +944,9 @@ export default function Home() {
   // the request leaves the browser, then reconcile or roll back in the background.
   const initSystemMutation = trpc.band.initSystem.useMutation();
   const updatePasswordMutation = trpc.band.updateSystemPassword.useMutation();
+  const registerMemberMutation = trpc.band.registerMember.useMutation({
+    onError: error => showToast(error.message || "註冊失敗，請稍後再試", "error"),
+  });
   const addMemberMutation = trpc.band.addMember.useMutation({
     onMutate: async input => {
       await utils.band.getMembers.cancel();
@@ -2139,15 +2142,16 @@ export default function Home() {
       return showToast("兩次輸入的密碼不一致", "error");
     if (membersQuery.data?.some(m => m.name === regName.trim()))
       return showToast("此名稱已被使用", "error");
-    if (addMemberMutation.isPending || isAvatarProcessing) return;
+    if (registerMemberMutation.isPending || isAvatarProcessing) return;
 
-    addMemberMutation.mutate(
+    registerMemberMutation.mutate(
       {
         name: regName.trim(),
         instrument: regInstrument.trim(),
         color: selectedRegColor,
         password: regPassword,
         avatarDataUrl: selectedRegAvatar,
+        bandId: activeBandId,
       },
       {
         onSuccess: () => {
