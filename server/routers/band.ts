@@ -19,6 +19,9 @@ import {
   getBandMembersByName,
   addBandMember,
   deleteBandMember,
+  getDeletedBandMembers,
+  restoreBandMember,
+  permanentlyDeleteBandMember,
   updateBandMember,
   getBandEvents,
   addBandEvent,
@@ -424,6 +427,38 @@ export const bandRouter = router({
       return shaped;
     });
   }),
+
+  deletedMembers: publicProcedure
+    .input(z.object({ bandId: z.number().int().positive().optional() }).optional())
+    .query(async ({ input, ctx }) => {
+      const bandId = await resolveBandId(ctx, input?.bandId);
+      await requireBandPermission(ctx, bandId, "members.delete");
+      return getDeletedBandMembers(bandId);
+    }),
+
+  restoreMember: publicProcedure
+    .input(z.object({ id: z.number().int().positive(), bandId: z.number().int().positive().optional() }))
+    .mutation(async ({ input, ctx }) => {
+      const bandId = await resolveBandId(ctx, input.bandId);
+      await requireBandPermission(ctx, bandId, "members.delete");
+      const result = await restoreBandMember(input.id, bandId);
+      deleteFromCache(CACHE_KEYS.BAND_MEMBERS(bandId));
+      await deleteFromSharedCache(CACHE_KEYS.BAND_MEMBERS(bandId));
+      emitBandEvent(getIO(), "member:restored", bandId, { memberId: input.id });
+      return result;
+    }),
+
+  permanentlyDeleteMember: publicProcedure
+    .input(z.object({ id: z.number().int().positive(), bandId: z.number().int().positive().optional() }))
+    .mutation(async ({ input, ctx }) => {
+      const bandId = await resolveBandId(ctx, input.bandId);
+      await requireBandPermission(ctx, bandId, "members.delete");
+      const result = await permanentlyDeleteBandMember(input.id, bandId);
+      deleteFromCache(CACHE_KEYS.BAND_MEMBERS(bandId));
+      await deleteFromSharedCache(CACHE_KEYS.BAND_MEMBERS(bandId));
+      emitBandEvent(getIO(), "member:permanently-deleted", bandId, { memberId: input.id });
+      return result;
+    }),
 
   addMember: publicProcedure
     .input(

@@ -7,10 +7,21 @@ import { Server as SocketIOServer } from "socket.io";
 import { registerOAuthRoutes } from "./oauth";
 import { registerChatRoutes } from "./chat";
 import { setIO } from "./socket";
-import { migratePlaintextPasswords } from "../db";
+import { createDataSavepoint, listDataSavepoints, migratePlaintextPasswords } from "../db";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
+
+let dailySavepointTimer: ReturnType<typeof setInterval> | null = null;
+
+async function ensureDailySavepoint() {
+  const dateKey = new Date().toISOString().slice(0, 10);
+  const name = `daily-${dateKey}`;
+  const existing = await listDataSavepoints();
+  if (existing.some(item => item.name === name)) return;
+  await createDataSavepoint(name, "系統每日自動資料快照", "system");
+  console.log(`[Savepoint] Created ${name}`);
+}
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -141,6 +152,16 @@ async function startServer() {
     void migratePlaintextPasswords().catch(error => {
       console.error("[PasswordMigration] Unable to migrate legacy credentials", error);
     });
+    if (!dailySavepointTimer) {
+      void ensureDailySavepoint().catch(error => {
+        console.error("[Savepoint] Daily snapshot failed", error);
+      });
+      dailySavepointTimer = setInterval(() => {
+        void ensureDailySavepoint().catch(error => {
+          console.error("[Savepoint] Daily snapshot failed", error);
+        });
+      }, 60 * 60 * 1000);
+    }
   });
 }
 

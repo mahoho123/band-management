@@ -176,6 +176,13 @@
       "when": 1796886834744,
       "tag": "0024_pale_night_thrasher",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "5",
+      "when": 1796888083023,
+      "tag": "0025_acoustic_vulcan",
+      "breakpoints": true
     }
   ]
 }

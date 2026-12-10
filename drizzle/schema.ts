@@ -88,6 +88,9 @@ export const bandMembers = mysqlTable("band_members", {
   color: varchar("color", { length: 50 }).default("blue").notNull(),
   avatarUrl: text("avatarUrl"),
   password: varchar("password", { length: 255 }).notNull(),
+  isDeleted: int("isDeleted").default(0).notNull(),
+  deletedAt: timestamp("deletedAt"),
+  deletedBy: varchar("deletedBy", { length: 255 }),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, (table) => ({
@@ -96,6 +99,20 @@ export const bandMembers = mysqlTable("band_members", {
 
 export type BandMember = typeof bandMembers.$inferSelect;
 export type InsertBandMember = typeof bandMembers.$inferInsert;
+
+export const dataSavepoints = mysqlTable("data_savepoints", {
+  id: int("id").autoincrement().primaryKey(),
+  name: varchar("name", { length: 255 }).notNull(),
+  note: text("note"),
+  snapshotData: json("snapshotData").notNull(),
+  createdBy: varchar("createdBy", { length: 255 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => ({
+  createdAtIdx: index("data_savepoints_created_at_idx").on(table.createdAt),
+}));
+
+export type DataSavepoint = typeof dataSavepoints.$inferSelect;
+export type InsertDataSavepoint = typeof dataSavepoints.$inferInsert;
 
 export const bandEvents = mysqlTable("band_events", {
   id: int("id").autoincrement().primaryKey(),

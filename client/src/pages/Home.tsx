@@ -1415,6 +1415,8 @@ export default function Home() {
     useState(false);
   const [showMobileMore, setShowMobileMore] = useState(false);
   const [showPermissionSettings, setShowPermissionSettings] = useState(false);
+  const [savepointName, setSavepointName] = useState("");
+  const [savepointNote, setSavepointNote] = useState("");
   const [permissionPendingKey, setPermissionPendingKey] = useState<Set<string>>(new Set());
   const [workspacePendingKeys, setWorkspacePendingKeys] = useState<Set<string>>(new Set());
   const [isMobileNavVisible, setIsMobileNavVisible] = useState(true);
@@ -1463,6 +1465,64 @@ export default function Home() {
     if (currentUser?.role === "admin") return true;
     return myPermissionsQuery.data?.[permissionKey as keyof typeof myPermissionsQuery.data] === true;
   }, [currentUser?.role, myPermissionsQuery.data]);
+
+  const deletedMembersQuery = trpc.band.deletedMembers.useQuery(
+    { bandId: activeBandId },
+    {
+      enabled: Boolean(currentUser) && bandScopedQueriesReady && hasPermission("members.delete"),
+      refetchOnWindowFocus: true,
+      staleTime: 0,
+    },
+  );
+  const restoreMemberMutation = trpc.band.restoreMember.useMutation({
+    onSuccess: async () => {
+      await Promise.all([
+        deletedMembersQuery.refetch(),
+        utils.band.getMembers.invalidate({ bandId: activeBandId }),
+      ]);
+      showToast("會員已還原", "success");
+    },
+    onError: error => showToast(error.message || "還原會員失敗", "error"),
+  });
+  const permanentlyDeleteMemberMutation = trpc.band.permanentlyDeleteMember.useMutation({
+    onSuccess: async () => {
+      await deletedMembersQuery.refetch();
+      showToast("會員已永久刪除", "success");
+    },
+    onError: error => showToast(error.message || "永久刪除失敗", "error"),
+  });
+  const savepointsQuery = trpc.workspaces.savepoints.useQuery(undefined, {
+    enabled: currentUser?.role === "admin",
+    refetchOnWindowFocus: true,
+    staleTime: 0,
+  });
+  const createSavepointMutation = trpc.workspaces.createSavepoint.useMutation({
+    onSuccess: async () => {
+      await savepointsQuery.refetch();
+      showToast("Savepoint 已建立", "success");
+    },
+    onError: error => showToast(error.message || "建立 Savepoint 失敗", "error"),
+  });
+  const restoreSavepointMutation = trpc.workspaces.restoreSavepoint.useMutation({
+    onSuccess: async result => {
+      await Promise.all([savepointsQuery.refetch(), utils.invalidate()]);
+      showToast(`資料已還原；緊急備份 #${result.emergencySavepointId ?? "—"} 已建立`, "success");
+    },
+    onError: error => showToast(error.message || "還原 Savepoint 失敗", "error"),
+  });
+  const exportDataMutation = trpc.workspaces.exportData.useMutation({
+    onSuccess: result => {
+      const blob = new Blob([result.content], { type: result.mimeType });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = result.filename;
+      anchor.click();
+      URL.revokeObjectURL(url);
+      showToast("備份已下載到本地", "success");
+    },
+    onError: error => showToast(error.message || "匯出資料失敗", "error"),
+  });
 
   const roleLabel = currentUser?.role === "admin"
     ? "主管"
@@ -4775,6 +4835,30 @@ export default function Home() {
                     {localViceChairCandidates.length === 0 && <p className="py-2 text-xs text-amber-800">此 Band 暫時沒有可設定的本地會員。</p>}
                   </div>
                 </section>
+                {currentUser?.role === "admin" && (
+                  <section className="rounded-xl border border-purple-200 bg-purple-50 p-3">
+                    <h4 className="font-semibold text-purple-900">資料還原點 Savepoint</h4>
+                    <p className="mt-1 text-xs leading-5 text-purple-800">快照涵蓋會員、Band、活動、出席、設定及權限資料；還原前會自動建立緊急備份。</p>
+                    <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                      <input value={savepointName} onChange={event => setSavepointName(event.target.value)} placeholder="Savepoint 名稱" className="rounded-lg border border-purple-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-purple-300" />
+                      <input value={savepointNote} onChange={event => setSavepointNote(event.target.value)} placeholder="備註（可選）" className="rounded-lg border border-purple-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-purple-300" />
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <button type="button" disabled={!savepointName.trim() || createSavepointMutation.isPending} onClick={() => createSavepointMutation.mutate({ name: savepointName.trim(), note: savepointNote.trim() || null })} className="rounded-lg bg-purple-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{createSavepointMutation.isPending ? "建立中…" : "建立 Savepoint"}</button>
+                      <button type="button" disabled={exportDataMutation.isPending} onClick={() => exportDataMutation.mutate({ format: "json" })} className="rounded-lg border border-purple-200 bg-white px-3 py-2 text-xs font-semibold text-purple-800 disabled:opacity-50">匯出 JSON</button>
+                      <button type="button" disabled={exportDataMutation.isPending} onClick={() => exportDataMutation.mutate({ format: "csv" })} className="rounded-lg border border-purple-200 bg-white px-3 py-2 text-xs font-semibold text-purple-800 disabled:opacity-50">匯出 CSV</button>
+                    </div>
+                    <div className="mt-3 space-y-2">
+                      {(savepointsQuery.data ?? []).map(savepoint => (
+                        <div key={savepoint.id} className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-purple-100 bg-white p-2">
+                          <div className="min-w-0"><p className="truncate text-sm font-semibold text-gray-800">{savepoint.name}</p><p className="text-[11px] text-gray-500">{savepoint.note || "無備註"} · {new Date(savepoint.createdAt).toLocaleString("zh-HK")}</p></div>
+                          <button type="button" disabled={restoreSavepointMutation.isPending} onClick={() => { if (window.confirm(`確定還原 Savepoint「${savepoint.name}」？目前資料會先建立緊急備份。`)) restoreSavepointMutation.mutate({ id: savepoint.id }); }} className="shrink-0 rounded-lg border border-purple-300 bg-white px-3 py-2 text-xs font-semibold text-purple-800 disabled:opacity-50">還原此還原點</button>
+                        </div>
+                      ))}
+                      {!savepointsQuery.isFetching && (savepointsQuery.data ?? []).length === 0 && <p className="text-xs text-purple-700">尚未建立 Savepoint；系統會每日自動建立一個。</p>}
+                    </div>
+                  </section>
+                )}
               </div>
             </div>
           </div>
@@ -5723,6 +5807,27 @@ export default function Home() {
                   );
                 })}
               </div>
+            )}
+            {hasPermission("members.delete") && (
+              <section className="mt-6 rounded-xl border border-red-200 bg-red-50/60 p-4">
+                <div className="mb-3 flex min-w-0 items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="font-bold text-red-900">已刪除會員／垃圾桶</h3>
+                    <p className="mt-1 text-xs leading-5 text-red-700">軟刪除會員會保留原 ID、Band 及出席紀錄。</p>
+                  </div>
+                  <button type="button" onClick={() => void deletedMembersQuery.refetch()} className="shrink-0 rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100">重新整理</button>
+                </div>
+                {deletedMembersQuery.isFetching ? <p className="text-sm text-red-700">載入中…</p> : (deletedMembersQuery.data ?? []).length === 0 ? <p className="text-sm text-red-700">垃圾桶目前沒有會員。</p> : (
+                  <div className="space-y-2">
+                    {(deletedMembersQuery.data ?? []).map(member => (
+                      <div key={member.id} className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-lg border border-red-100 bg-white p-3">
+                        <div className="min-w-0"><p className="truncate font-semibold text-gray-800">{member.name}</p><p className="text-xs text-gray-500">{member.instrument || "未設定職位"} · {member.bandName ?? `Band #${member.bandId}`} · 刪除於 {member.deletedAt ? new Date(member.deletedAt).toLocaleString("zh-HK") : "—"}</p></div>
+                        <div className="flex shrink-0 gap-2"><button type="button" disabled={restoreMemberMutation.isPending} onClick={() => restoreMemberMutation.mutate({ id: member.id, bandId: activeBandId })} className="rounded-lg bg-amber-500 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">還原</button><button type="button" disabled={permanentlyDeleteMemberMutation.isPending} onClick={() => { if (window.confirm(`確定永久刪除會員「${member.name}」？此操作不可還原。`)) permanentlyDeleteMemberMutation.mutate({ id: member.id, bandId: activeBandId }); }} className="rounded-lg border border-red-300 bg-white px-3 py-2 text-xs font-semibold text-red-700 disabled:opacity-50">永久刪除</button></div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
             )}
           </div>
         )}

@@ -4,7 +4,7 @@ import { protectedProcedure, publicProcedure, router } from "../_core/trpc";
 import { issueLocalAdminSession } from "../_core/localMemberSession";
 import { getIO } from "../_core/socket";
 import { storagePut } from "../storage";
-import { CACHE_KEYS, deleteFromCache, deleteFromSharedCache } from "../cache";
+import { CACHE_KEYS, deleteFromCache, deleteFromSharedCache, clearCacheByPrefix, clearSharedCacheByPrefix } from "../cache";
 import {
   addBandMembership,
   createBandWorkspace,
@@ -22,6 +22,7 @@ import {
   updateBandWorkspace,
 } from "../workspaceDb";
 import { setBandViceAdminMember } from "../db";
+import { createDataSavepoint, getDataSavepoint, listDataSavepoints, restoreDataSavepoint } from "../db";
 import { getMyBandPermissionMap, isPermissionKey, listBandRolePermissions, requireGlobalChairman, setBandRolePermission, type PermissionKey, type PermissionRole } from "../permissions";
 
 function currentUserId(user: { id: number | string }) {
@@ -46,6 +47,19 @@ async function requireBandManager(ctx: any, bandId: number) {
     throw new TRPCError({ code: "FORBIDDEN", message: "只有主管或獲授權的副主席可以管理此 Band" });
   }
   return { userId, membership };
+}
+
+function csvEscape(value: unknown) {
+  const text = typeof value === "string" ? value : JSON.stringify(value ?? "");
+  return `"${String(text).replace(/"/g, '""')}"`;
+}
+
+function snapshotToCsv(snapshot: Record<string, unknown[]>) {
+  const lines = ["table,row"];
+  for (const [table, rows] of Object.entries(snapshot)) {
+    for (const row of rows) lines.push(`${csvEscape(table)},${csvEscape(row)}`);
+  }
+  return lines.join("\n");
 }
 
 export const workspaceRouter = router({
@@ -198,6 +212,57 @@ export const workspaceRouter = router({
         enabled: input.enabled,
       });
       return result;
+    }),
+
+  savepoints: publicProcedure.query(async ({ ctx }) => {
+    await requireGlobalChairman(ctx);
+    return listDataSavepoints();
+  }),
+
+  createSavepoint: publicProcedure
+    .input(z.object({ name: z.string().trim().min(1).max(255), note: z.string().trim().max(2000).optional().nullable() }))
+    .mutation(async ({ ctx, input }) => {
+      await requireGlobalChairman(ctx);
+      return createDataSavepoint(input.name, input.note ?? null, String(ctx.localAdmin?.userId ?? ctx.user?.id ?? "主管"));
+    }),
+
+  restoreSavepoint: publicProcedure
+    .input(z.object({ id: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      await requireGlobalChairman(ctx);
+      const createdBy = String(ctx.localAdmin?.userId ?? ctx.user?.id ?? "主管");
+      const emergency = await createDataSavepoint(
+        `emergency-before-restore-${new Date().toISOString()}`,
+        `還原 Savepoint #${input.id} 前自動建立的緊急備份`,
+        createdBy,
+      );
+      const result = await restoreDataSavepoint(input.id);
+      if (!result) throw new TRPCError({ code: "NOT_FOUND", message: "找不到此 Savepoint" });
+      clearCacheByPrefix("");
+      await clearSharedCacheByPrefix("");
+      getIO()?.sockets.emit("system:updated", { reason: "savepoint-restored" });
+      return { ...result, emergencySavepointId: emergency?.id ?? null };
+    }),
+
+  exportData: publicProcedure
+    .input(z.object({ format: z.enum(["json", "csv"]) }))
+    .mutation(async ({ ctx, input }) => {
+      await requireGlobalChairman(ctx);
+      const snapshot = await createDataSavepoint(
+        `export-${new Date().toISOString()}`,
+        "匯出前自動建立的資料快照",
+        String(ctx.localAdmin?.userId ?? ctx.user?.id ?? "主管"),
+      );
+      if (!snapshot) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "無法建立匯出快照" });
+      const saved = await getDataSavepoint(snapshot.id);
+      if (!saved) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "無法讀取匯出資料" });
+      const data = saved.snapshotData as Record<string, unknown[]>;
+      const content = input.format === "json" ? JSON.stringify(data, null, 2) : snapshotToCsv(data);
+      return {
+        filename: `band-backup-${new Date().toISOString().replace(/[:.]/g, "-")}.${input.format}`,
+        mimeType: input.format === "json" ? "application/json" : "text/csv",
+        content,
+      };
     }),
 
   setMembership: publicProcedure

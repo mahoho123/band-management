@@ -1,6 +1,6 @@
 import { eq, and, gte, lte, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { InsertUser, users, bands, bandMembers, bandEvents, bandAttendance, bandHolidays, bandSystemData, bandNotifications, pushSubscriptions, BandMember, BandEvent, BandAttendance, BandHoliday, BandSystemData, BandNotification, PushSubscription, InsertBandMember, InsertBandEvent, InsertBandAttendance, InsertBandHoliday, InsertBandSystemData, InsertBandNotification, InsertPushSubscription } from "../drizzle/schema";
+import { InsertUser, users, bands, bandMembers, bandEvents, bandAttendance, bandHolidays, bandSystemData, bandNotifications, pushSubscriptions, bandMemberships, bandRolePermissions, dataSavepoints, BandMember, BandEvent, BandAttendance, BandHoliday, BandSystemData, BandNotification, PushSubscription, InsertBandMember, InsertBandEvent, InsertBandAttendance, InsertBandHoliday, InsertBandSystemData, InsertBandNotification, InsertPushSubscription } from "../drizzle/schema";
 import { ENV } from './_core/env';
 import { hashPassword, isHashedPassword, verifyPassword } from './_core/passwords';
 import { desc } from "drizzle-orm";
@@ -106,13 +106,13 @@ export async function getBandMembers(bandId = 1) {
     color: bandMembers.color,
     avatarUrl: bandMembers.avatarUrl,
     password: bandMembers.password,
-  }).from(bandMembers).where(eq(bandMembers.bandId, bandId));
+  }).from(bandMembers).where(and(eq(bandMembers.bandId, bandId), eq(bandMembers.isDeleted, 0)));
 }
 
 export async function getBandMemberById(id: number) {
   const db = await getDb();
   if (!db) return null;
-  const result = await db.select().from(bandMembers).where(eq(bandMembers.id, id)).limit(1);
+  const result = await db.select().from(bandMembers).where(and(eq(bandMembers.id, id), eq(bandMembers.isDeleted, 0))).limit(1);
   return result[0] ?? null;
 }
 
@@ -122,7 +122,7 @@ export async function getBandMembersByName(name: string) {
   if (!db) return [];
   const normalizedName = name.trim();
   if (!normalizedName) return [];
-  return await db.select().from(bandMembers).where(eq(bandMembers.name, normalizedName)).limit(20);
+  return await db.select().from(bandMembers).where(and(eq(bandMembers.name, normalizedName), eq(bandMembers.isDeleted, 0))).limit(20);
 }
 
 export async function addBandMember(member: InsertBandMember, bandId = 1) {
@@ -140,7 +140,120 @@ export async function addBandMember(member: InsertBandMember, bandId = 1) {
 export async function deleteBandMember(id: number, bandId = 1) {
   const db = await getDb();
   if (!db) return null;
-  return await db.delete(bandMembers).where(and(eq(bandMembers.id, id), eq(bandMembers.bandId, bandId)));
+  return await db.update(bandMembers).set({ isDeleted: 1, deletedAt: new Date() }).where(and(eq(bandMembers.id, id), eq(bandMembers.bandId, bandId), eq(bandMembers.isDeleted, 0)));
+}
+
+export async function getDeletedBandMembers(bandId = 1) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select({
+    id: bandMembers.id,
+    name: bandMembers.name,
+    instrument: bandMembers.instrument,
+    color: bandMembers.color,
+    avatarUrl: bandMembers.avatarUrl,
+    bandId: bandMembers.bandId,
+    bandName: bands.name,
+    deletedAt: bandMembers.deletedAt,
+    deletedBy: bandMembers.deletedBy,
+  }).from(bandMembers).leftJoin(bands, eq(bandMembers.bandId, bands.id)).where(and(eq(bandMembers.bandId, bandId), eq(bandMembers.isDeleted, 1))).orderBy(desc(bandMembers.deletedAt));
+}
+
+export async function restoreBandMember(id: number, bandId = 1) {
+  const db = await getDb();
+  if (!db) return null;
+  return db.update(bandMembers).set({ isDeleted: 0, deletedAt: null, deletedBy: null }).where(and(eq(bandMembers.id, id), eq(bandMembers.bandId, bandId), eq(bandMembers.isDeleted, 1)));
+}
+
+export async function permanentlyDeleteBandMember(id: number, bandId = 1) {
+  const db = await getDb();
+  if (!db) return null;
+  await db.delete(bandMembers).where(and(eq(bandMembers.id, id), eq(bandMembers.bandId, bandId), eq(bandMembers.isDeleted, 1)));
+  return { id, deleted: true } as const;
+}
+
+type CoreSnapshot = Record<string, unknown[]>;
+
+function serialiseSnapshot(value: unknown) {
+  return JSON.parse(JSON.stringify(value)) as CoreSnapshot;
+}
+
+function restoreDates<T extends Record<string, unknown>>(row: T, dateKeys: string[]) {
+  const restored = { ...row } as Record<string, unknown>;
+  for (const key of dateKeys) {
+    if (typeof restored[key] === "string") restored[key] = new Date(restored[key] as string);
+  }
+  return restored as T;
+}
+
+export async function createDataSavepoint(name: string, note: string | null, createdBy: string | null) {
+  const db = await getDb();
+  if (!db) return null;
+  const [snapshotRows] = await Promise.all([
+    Promise.all([
+      db.select().from(bands),
+      db.select().from(bandMembers),
+      db.select().from(bandEvents),
+      db.select().from(bandAttendance),
+      db.select().from(bandHolidays),
+      db.select().from(bandSystemData),
+      db.select().from(bandNotifications),
+      db.select().from(bandMemberships),
+      db.select().from(bandRolePermissions),
+      db.select().from(pushSubscriptions),
+    ]),
+  ]);
+  const [bandsRows, membersRows, eventsRows, attendanceRows, holidaysRows, systemRows, notificationsRows, membershipsRows, permissionsRows, subscriptionsRows] = snapshotRows;
+  const snapshot = serialiseSnapshot({ bands: bandsRows, bandMembers: membersRows, bandEvents: eventsRows, bandAttendance: attendanceRows, bandHolidays: holidaysRows, bandSystemData: systemRows, bandNotifications: notificationsRows, bandMemberships: membershipsRows, bandRolePermissions: permissionsRows, pushSubscriptions: subscriptionsRows });
+  const result = await db.insert(dataSavepoints).values({ name, note, createdBy, snapshotData: snapshot as any });
+  return { id: Number(result[0].insertId), name, note, createdBy };
+}
+
+export async function listDataSavepoints() {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select({ id: dataSavepoints.id, name: dataSavepoints.name, note: dataSavepoints.note, createdBy: dataSavepoints.createdBy, createdAt: dataSavepoints.createdAt }).from(dataSavepoints).orderBy(desc(dataSavepoints.createdAt));
+}
+
+export async function getDataSavepoint(id: number) {
+  const db = await getDb();
+  if (!db) return null;
+  const rows = await db.select().from(dataSavepoints).where(eq(dataSavepoints.id, id)).limit(1);
+  return rows[0] ?? null;
+}
+
+export async function restoreDataSavepoint(id: number) {
+  const db = await getDb();
+  if (!db) return null;
+  const savepoint = await getDataSavepoint(id);
+  if (!savepoint) return null;
+  const snapshot = savepoint.snapshotData as CoreSnapshot;
+  await db.transaction(async tx => {
+    await tx.delete(bandAttendance);
+    await tx.delete(bandNotifications);
+    await tx.delete(bandRolePermissions);
+    await tx.delete(bandMemberships);
+    await tx.delete(pushSubscriptions);
+    await tx.delete(bandEvents);
+    await tx.delete(bandHolidays);
+    await tx.delete(bandSystemData);
+    await tx.delete(bandMembers);
+    await tx.delete(bands);
+    const insert = async (table: any, rows: unknown[], dateKeys: string[] = []) => {
+      if (rows?.length) await tx.insert(table).values(rows.map(row => restoreDates(row as Record<string, unknown>, dateKeys)) as any);
+    };
+    await insert(bands, snapshot.bands ?? [], ["createdAt", "updatedAt"]);
+    await insert(bandMembers, snapshot.bandMembers ?? [], ["createdAt", "updatedAt", "deletedAt"]);
+    await insert(bandEvents, snapshot.bandEvents ?? [], ["createdAt", "updatedAt"]);
+    await insert(bandAttendance, snapshot.bandAttendance ?? [], ["createdAt", "updatedAt"]);
+    await insert(bandHolidays, snapshot.bandHolidays ?? [], ["createdAt", "updatedAt"]);
+    await insert(bandSystemData, snapshot.bandSystemData ?? [], ["createdAt", "updatedAt"]);
+    await insert(bandNotifications, snapshot.bandNotifications ?? [], ["createdAt"]);
+    await insert(bandMemberships, snapshot.bandMemberships ?? [], ["createdAt", "updatedAt"]);
+    await insert(bandRolePermissions, snapshot.bandRolePermissions ?? [], ["createdAt", "updatedAt"]);
+    await insert(pushSubscriptions, snapshot.pushSubscriptions ?? [], ["createdAt", "updatedAt"]);
+  });
+  return { id, restored: true } as const;
 }
 
 export async function updateBandMember(id: number, data: Partial<BandMember>, bandId = 1) {
