@@ -1446,10 +1446,6 @@ export default function Home() {
     return myPermissionsQuery.data?.[permissionKey as keyof typeof myPermissionsQuery.data] === true;
   }, [currentUser?.role, myPermissionsQuery.data]);
 
-  const effectivePermissionCount = currentUser?.role === "admin"
-    ? Object.keys(myPermissionsQuery.data ?? {}).length
-    : Object.values(myPermissionsQuery.data ?? {}).filter(Boolean).length;
-
   const roleLabel = currentUser?.role === "admin"
     ? "主管"
     : currentUser?.role === "vice-admin"
@@ -5851,9 +5847,6 @@ export default function Home() {
                     <i className="fas fa-question-circle w-5 text-center text-amber-700" aria-hidden="true" />
                     幫助
                   </button>}
-                  <p className="col-span-2 break-words px-1 pt-1 text-[11px] leading-4 text-gray-500">
-                    Debug: 角色={roleLabel} | 已啟用功能數={effectivePermissionCount}
-                  </p>
                 </div>
               </div>
             </div>
