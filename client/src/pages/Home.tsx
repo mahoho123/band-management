@@ -603,20 +603,9 @@ export default function Home() {
 
   // Keep the local session state above the data hooks so band-scoped queries can
   // stay dormant until a user has actually signed in.
-  const [currentUser, setCurrentUser] = useState<CurrentUser | null>(() => {
-    try {
-      const saved = sessionStorage.getItem("bandCurrentUser");
-      return saved ? JSON.parse(saved) : null;
-    } catch {
-      return null;
-    }
-  });
+  const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
 
-  const [activeBandId, setActiveBandId] = useState<number>(() => {
-    const saved = sessionStorage.getItem("bandActiveBandId");
-    const parsed = saved ? Number(saved) : 1;
-    return Number.isInteger(parsed) && parsed > 0 ? parsed : 1;
-  });
+  const [activeBandId, setActiveBandId] = useState<number>(1);
   // 只接收目前 active Band 的 realtime invalidation，避免跨 Band 廣播造成無效 refetch。
   useRealtimeSync(activeBandId);
   const localSessionQuery = trpc.auth.localSession.useQuery(undefined, {
@@ -641,27 +630,6 @@ export default function Home() {
     setLoginBandId(localSessionBandId);
     sessionStorage.setItem("bandActiveBandId", String(localSessionBandId));
   }, [currentUser, localSessionBandId, activeBandId]);
-  useEffect(() => {
-    // A service-worker update or browser restore can remount Home after the
-    // local login cookie is already valid. Restore the local identity before
-    // showing the login modal; never require OAuth for these local accounts.
-    if (currentUser || !localSessionQuery.isSuccess || !localSessionQuery.data) return;
-    const session = localSessionQuery.data;
-    const restoredUser: CurrentUser = session.role === "vice-admin"
-      ? { id: "vice-admin", role: "vice-admin", name: session.name }
-      : session.memberId === 0
-        ? { id: "admin", role: "admin", name: session.name }
-        : { id: session.memberId, role: "member", name: session.name };
-    console.warn('[Auth Restore][client/src/pages/Home.tsx] Restoring local session after remount', {
-      role: restoredUser.role,
-      bandId: session.bandId,
-    });
-    setActiveBandId(session.bandId);
-    setLoginBandId(session.bandId);
-    sessionStorage.setItem("bandActiveBandId", String(session.bandId));
-    setCurrentUser(restoredUser);
-    sessionStorage.setItem("bandCurrentUser", JSON.stringify(restoredUser));
-  }, [currentUser, localSessionQuery.data, localSessionQuery.isSuccess]);
   const [showBandManagement, setShowBandManagement] = useState(false);
   const [selectedManagementBandId, setSelectedManagementBandId] = useState<number | null>(null);
   const [selectedLocalViceChairMemberId, setSelectedLocalViceChairMemberId] = useState<number | null>(null);
@@ -1266,6 +1234,18 @@ export default function Home() {
   const verifyMemberPasswordMutation =
     trpc.band.verifyMemberPassword.useMutation();
   const logoutLocalSessionMutation = trpc.band.logoutLocalSession.useMutation();
+  const sessionBootCleanupRef = useRef(false);
+  useEffect(() => {
+    if (sessionBootCleanupRef.current) return;
+    sessionBootCleanupRef.current = true;
+    sessionStorage.removeItem("bandCurrentUser");
+    sessionStorage.removeItem("bandActiveBandId");
+    clearLocalSessionToken();
+    utils.auth.localSession.setData(undefined, null);
+    void logoutLocalSessionMutation.mutateAsync().catch(() => {
+      // The client-side state is already cleared; a missing cookie is harmless.
+    });
+  }, [logoutLocalSessionMutation, utils.auth.localSession]);
   const verifyViceAdminPasswordMutation =
     trpc.band.verifyViceAdminPassword.useMutation();
   const updateViceAdminPasswordMutation =
