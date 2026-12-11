@@ -3654,7 +3654,7 @@ export default function Home() {
       {/* Event Modal */}
       {showEventModal && currentUser && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[900] p-2 sm:p-4 overflow-y-auto">
-          <div className="glass-panel rounded-xl sm:rounded-2xl w-full max-w-xs sm:max-w-sm md:max-w-2xl lg:max-w-3xl p-3 sm:p-4 md:p-6 modal-enter shadow-2xl my-2 sm:my-4 md:my-8 max-h-[90vh] overflow-y-auto">
+          <div className="glass-panel rounded-xl sm:rounded-2xl w-full max-w-xs sm:max-w-sm md:max-w-2xl lg:max-w-3xl p-3 sm:p-4 md:p-6 modal-enter shadow-2xl my-2 sm:my-4 md:my-8 max-h-[90vh] overflow-y-auto" style={{ paddingBottom: "calc(8rem + env(safe-area-inset-bottom))" }}>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3 sm:mb-5">
               <h3 className="text-xl sm:text-2xl md:text-3xl font-bold text-gray-800 truncate min-w-0 flex-1">
                 {eventModalMode === "add"
@@ -5090,7 +5090,7 @@ export default function Home() {
 
       {/* Main Content: never render Band data until a user is authenticated. */}
       {currentUser && (
-      <div className="responsive-page-shell responsive-surface" data-app-shell="true" style={{ paddingBottom: "80px" }}>
+      <div className="responsive-page-shell responsive-surface" data-app-shell="true" style={{ paddingBottom: "calc(8rem + env(safe-area-inset-bottom))" }}>
         {/* Header */}
         <div className="glass-panel rounded-lg sm:rounded-xl md:rounded-2xl p-3 sm:p-4 md:p-5 shadow-lg mb-3 sm:mb-4 md:mb-6">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4">

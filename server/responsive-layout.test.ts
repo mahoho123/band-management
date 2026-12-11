@@ -59,6 +59,11 @@ describe("responsive layout contract", () => {
     expect(globalStyles).not.toContain(".mobile-layout .event-card");
   });
 
+  it("reserves safe bottom space for the fixed navigation and event details", () => {
+    expect(homeSource).toContain('paddingBottom: "calc(8rem + env(safe-area-inset-bottom))"');
+    expect(homeSource).toContain("{/* Event Modal */}");
+  });
+
   it("uses dynamic viewport sizing for the equipment iframe", () => {
     expect(equipmentViewSource).toContain('className="equipment-iframe');
     expect(globalStyles).toContain(".equipment-iframe");
