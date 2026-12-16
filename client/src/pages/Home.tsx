@@ -5500,17 +5500,19 @@ export default function Home() {
                 >
                   今天
                 </button>
-                <button
-                  type="button"
-                  onClick={handleExportCalendarImage}
-                  disabled={isExportingCalendar}
-                  title="匯出目前月份月曆 JPG 圖片"
-                  aria-label="匯出目前月份月曆 JPG 圖片"
-                  className="text-xs sm:text-sm text-slate-700 hover:text-amber-800 bg-white hover:bg-amber-50 border border-amber-200 px-2 sm:px-3 py-1.5 rounded-lg transition-all font-medium whitespace-nowrap disabled:cursor-wait disabled:opacity-60"
-                >
-                  <i className={`fas ${isExportingCalendar ? "fa-spinner fa-spin" : "fa-file-image"} mr-1`} aria-hidden="true" />
-                  匯出圖片
-                </button>
+                {currentUser.role === "admin" && (
+                  <button
+                    type="button"
+                    onClick={handleExportCalendarImage}
+                    disabled={isExportingCalendar}
+                    title="匯出目前月份月曆 JPG 圖片"
+                    aria-label="匯出目前月份月曆 JPG 圖片"
+                    className="text-xs sm:text-sm text-slate-700 hover:text-amber-800 bg-white hover:bg-amber-50 border border-amber-200 px-2 sm:px-3 py-1.5 rounded-lg transition-all font-medium whitespace-nowrap disabled:cursor-wait disabled:opacity-60"
+                  >
+                    <i className={`fas ${isExportingCalendar ? "fa-spinner fa-spin" : "fa-file-image"} mr-1`} aria-hidden="true" />
+                    匯出圖片
+                  </button>
+                )}
               </div>
               {(hasPermission("notifications.send") || hasPermission("events.create")) && (
                 <div className="flex items-center gap-1 sm:gap-2 w-full sm:w-auto">

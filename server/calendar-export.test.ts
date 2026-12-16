@@ -17,6 +17,7 @@ const homeSource = readFileSync(
     expect(homeSource).toContain("quality: 0.95");
     expect(homeSource).toContain("skipFonts: true");
     expect(homeSource).toContain("link.download = `${bandName}_${calendarYear}年${calendarMonth + 1}月_月曆.jpg`");
+    expect(homeSource).toContain('currentUser.role === "admin"');
   });
 
   it("keeps the export control next to 今天 and includes calendar content", () => {
