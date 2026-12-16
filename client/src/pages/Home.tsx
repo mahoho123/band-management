@@ -3290,6 +3290,9 @@ export default function Home() {
         height: 540,
         pixelRatio: 2,
         quality: 0.95,
+        // 避免 html-to-image 讀取跨來源 Font Awesome／Google Fonts CSS，
+        // 否則部分 Preview WebView 會因 cssRules 權限或 insertRule 解析失敗而報錯。
+        skipFonts: true,
       });
       const link = document.createElement("a");
       const bandName = activeWorkspace?.name || "Band";

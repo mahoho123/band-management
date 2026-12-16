@@ -15,6 +15,7 @@ const homeSource = readFileSync(
     expect(homeSource).toContain("height: 540");
     expect(homeSource).toContain("pixelRatio: 2");
     expect(homeSource).toContain("quality: 0.95");
+    expect(homeSource).toContain("skipFonts: true");
     expect(homeSource).toContain("link.download = `${bandName}_${calendarYear}年${calendarMonth + 1}月_月曆.jpg`");
   });
 
