@@ -6,7 +6,7 @@
  * - Card-based layout with subtle shadows
  */
 
-import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { usePushNotifications } from "@/hooks/usePushNotifications";
 import { DatePicker } from "@/components/DatePicker";
@@ -18,6 +18,7 @@ import { BandWorkspaceSwitcher } from "@/components/BandWorkspaceSwitcher";
 import { CustomPopoverDropdown } from "@/components/CustomPopoverDropdown";
 import { clearOfflineQueryCache } from "@/lib/offlineCache";
 import { clearLocalSessionToken, setLocalSessionToken } from "@/lib/localSessionToken";
+import { toJpeg } from "html-to-image";
 
 
 import { trpc } from "@/lib/trpc";
@@ -1252,6 +1253,8 @@ export default function Home() {
     trpc.band.updateViceAdminPassword.useMutation();
 
   const [currentDate, setCurrentDate] = useState(new Date());
+  const calendarExportRef = useRef<HTMLDivElement>(null);
+  const [isExportingCalendar, setIsExportingCalendar] = useState(false);
   const [currentView, setCurrentView] = useState<
     "calendar" | "list" | "members"
   >("calendar");
@@ -3137,6 +3140,171 @@ export default function Home() {
   // ============================================
   const activeWorkspace = workspacesQuery.data?.find(workspace => workspace.id === activeBandId);
   const activeBandLogoUrl = activeWorkspace?.logoUrl ?? (activeBandId === 1 ? "/logo.png" : null);
+  const exportMonthNames = [
+    "一月", "二月", "三月", "四月", "五月", "六月",
+    "七月", "八月", "九月", "十月", "十一月", "十二月",
+  ];
+
+  const renderCalendarExport = (): ReactNode[] => {
+    const daysInMonth = getDaysInMonth(calendarYear, calendarMonth);
+    const firstDay = getFirstDayOfMonth(calendarYear, calendarMonth);
+    const cells: ReactNode[] = [];
+    const monthEvents = eventsQuery.data || [];
+
+    for (let i = 0; i < firstDay; i++) {
+      cells.push(
+        <div
+          key={`export-empty-${i}`}
+          style={{ minWidth: 0, minHeight: 0, borderRadius: 10, background: "rgba(255,255,255,0.35)" }}
+        />
+      );
+    }
+
+    for (let day = 1; day <= daysInMonth; day++) {
+      const dateStr = `${calendarYear}-${String(calendarMonth + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+      const isToday = dateStr === todayStr;
+      const dayCompleted = isDayCompleted(dateStr);
+      const holidays = hkHolidays.filter(h => h.date === dateStr);
+      const dayEvents = monthEvents
+        .filter(event => event.date === dateStr)
+        .sort((a, b) => {
+          const aTime = typeof a.startTime === "object" ? JSON.stringify(a.startTime) : a.startTime || "";
+          const bTime = typeof b.startTime === "object" ? JSON.stringify(b.startTime) : b.startTime || "";
+          return aTime.localeCompare(bTime);
+        });
+
+      const eventBackground = dayCompleted ? "#f8f9fa" : isToday ? "#fff9e6" : "#fffef5";
+      const eventBorder = isToday ? "#f4d03f" : dayCompleted ? "#dee2e6" : "#f4d03f55";
+
+      cells.push(
+        <div
+          key={`export-${dateStr}`}
+          style={{
+            minWidth: 0,
+            minHeight: 0,
+            overflow: "visible",
+            border: `1px solid ${eventBorder}`,
+            borderRadius: 10,
+            padding: "7px 8px",
+            background: eventBackground,
+            color: dayCompleted ? "#6b7280" : "#374151",
+            boxSizing: "border-box",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", marginBottom: 3 }}>
+            <span
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                width: 24,
+                height: 24,
+                borderRadius: "999px",
+                background: isToday ? "#d4a017" : "transparent",
+                color: isToday ? "#ffffff" : dayCompleted ? "#9ca3af" : "#374151",
+                fontSize: 14,
+                fontWeight: 700,
+              }}
+            >
+              {day}
+            </span>
+          </div>
+          {holidays.map(holiday => (
+            <div
+              key={`${dateStr}-${holiday.name}`}
+              style={{ color: "#b45309", fontSize: 10, lineHeight: 1.2, fontWeight: 700, overflowWrap: "anywhere", marginBottom: 3 }}
+            >
+              {holiday.name}
+            </div>
+          ))}
+          {dayEvents.map((event, index) => {
+            const typeStyle = {
+              rehearsal: { background: "#fef3c7", color: "#b45309", border: "#f59e0b" },
+              performance: { background: "#fee2e2", color: "#b91c1c", border: "#ef4444" },
+              meeting: { background: "#dcfce7", color: "#15803d", border: "#22c55e" },
+              other: { background: "#f3f4f6", color: "#374151", border: "#9ca3af" },
+            }[event.type] || { background: "#f3f4f6", color: "#374151", border: "#9ca3af" };
+            const startTime = typeof event.startTime === "object"
+              ? formatTimeObjectTo12(event.startTime)
+              : formatTime12Full(event.startTime);
+            const endTime = typeof event.endTime === "object"
+              ? formatTimeObjectTo12(event.endTime)
+              : formatTime12Full(event.endTime);
+            const timeText = startTime === endTime ? startTime : `${startTime} - ${endTime}`;
+
+            return (
+              <div
+                key={`${dateStr}-${event.id}-${index}`}
+                style={{ borderLeft: `2px solid ${typeStyle.border}`, paddingLeft: 5, marginTop: 4, overflowWrap: "anywhere" }}
+              >
+                <div
+                  style={{
+                    display: "block",
+                    padding: "3px 5px",
+                    borderRadius: 5,
+                    background: typeStyle.background,
+                    color: typeStyle.color,
+                    fontSize: 11,
+                    lineHeight: 1.2,
+                    fontWeight: 700,
+                    overflowWrap: "anywhere",
+                  }}
+                >
+                  {TYPE_CONFIG[event.type]?.emoji || "📌"} {event.title}
+                </div>
+                <div style={{ color: "#4b5563", fontSize: 10, lineHeight: 1.25, marginTop: 2, overflowWrap: "anywhere" }}>
+                  ⏰ {timeText}
+                </div>
+                {event.location && (
+                  <div style={{ color: "#6b7280", fontSize: 10, lineHeight: 1.25, overflowWrap: "anywhere" }}>
+                    📍 {event.location}
+                  </div>
+                )}
+                {event.notes && (
+                  <div style={{ color: "#6b7280", fontSize: 10, lineHeight: 1.25, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+                    📝 {event.notes}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      );
+    }
+
+    return cells;
+  };
+
+  const handleExportCalendarImage = useCallback(async () => {
+    const node = calendarExportRef.current;
+    if (!node || isExportingCalendar) return;
+    setIsExportingCalendar(true);
+    try {
+      await new Promise<void>(resolve => {
+        window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()));
+      });
+      const dataUrl = await toJpeg(node, {
+        cacheBust: true,
+        backgroundColor: "#fffef5",
+        width: 960,
+        height: 540,
+        pixelRatio: 2,
+        quality: 0.95,
+      });
+      const link = document.createElement("a");
+      const bandName = activeWorkspace?.name || "Band";
+      link.download = `${bandName}_${calendarYear}年${calendarMonth + 1}月_月曆.jpg`;
+      link.href = dataUrl;
+      link.click();
+      showToast("已匯出月曆 JPG", "success");
+    } catch (error) {
+      console.error("[Calendar Export] JPG generation failed", error);
+      showToast("月曆匯出失敗，請再試一次", "error");
+    } finally {
+      setIsExportingCalendar(false);
+    }
+  }, [activeWorkspace?.name, calendarMonth, calendarYear, isExportingCalendar, showToast]);
+
   const currentYear = new Date().getFullYear();
   const yearOptions = [];
   for (let y = 2026; y <= 2126; y++) yearOptions.push(y);
@@ -5329,6 +5497,17 @@ export default function Home() {
                 >
                   今天
                 </button>
+                <button
+                  type="button"
+                  onClick={handleExportCalendarImage}
+                  disabled={isExportingCalendar}
+                  title="匯出目前月份月曆 JPG 圖片"
+                  aria-label="匯出目前月份月曆 JPG 圖片"
+                  className="text-xs sm:text-sm text-slate-700 hover:text-amber-800 bg-white hover:bg-amber-50 border border-amber-200 px-2 sm:px-3 py-1.5 rounded-lg transition-all font-medium whitespace-nowrap disabled:cursor-wait disabled:opacity-60"
+                >
+                  <i className={`fas ${isExportingCalendar ? "fa-spinner fa-spin" : "fa-file-image"} mr-1`} aria-hidden="true" />
+                  匯出圖片
+                </button>
               </div>
               {(hasPermission("notifications.send") || hasPermission("events.create")) && (
                 <div className="flex items-center gap-1 sm:gap-2 w-full sm:w-auto">
@@ -6090,6 +6269,64 @@ export default function Home() {
             </div>
           )}
         </>
+      )}
+
+      {currentUser && (
+        <div
+          ref={calendarExportRef}
+          aria-hidden="true"
+          data-calendar-export="true"
+          style={{
+            position: "fixed",
+            left: "-10000px",
+            top: 0,
+            width: 960,
+            height: 540,
+            boxSizing: "border-box",
+            padding: 24,
+            overflow: "hidden",
+            pointerEvents: "none",
+            background: "#fffef5",
+            color: "#374151",
+            fontFamily: '"Noto Sans HK", "PingFang HK", "Microsoft JhengHei", sans-serif',
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", height: 58, marginBottom: 10 }}>
+            <div style={{ display: "flex", alignItems: "center", minWidth: 0, gap: 14 }}>
+              <div style={{ width: 54, height: 54, flex: "0 0 auto", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden", borderRadius: 10, background: "#fff7d6" }}>
+                {activeBandLogoUrl ? (
+                  <img
+                    src={activeBandLogoUrl}
+                    alt=""
+                    crossOrigin="anonymous"
+                    style={{ width: "100%", height: "100%", objectFit: "contain" }}
+                  />
+                ) : (
+                  <span style={{ color: "#d4a017", fontSize: 30, lineHeight: 1 }}>♫</span>
+                )}
+              </div>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 24, lineHeight: 1.15, fontWeight: 800, color: "#3f2d13", overflowWrap: "anywhere" }}>
+                  {activeWorkspace?.name || "目前 Band"}
+                </div>
+                <div style={{ marginTop: 4, fontSize: 18, lineHeight: 1.15, fontWeight: 700, color: "#6b4f20" }}>
+                  {calendarYear}年 {exportMonthNames[calendarMonth]}
+                </div>
+              </div>
+            </div>
+            <div style={{ flex: "0 0 auto", color: "#8b6b2e", fontSize: 13, fontWeight: 600 }}>
+              月曆
+            </div>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", gap: 5, height: 24, marginBottom: 5, textAlign: "center", fontSize: 13, lineHeight: "24px", fontWeight: 700 }}>
+            {["日", "一", "二", "三", "四", "五", "六"].map((weekday, index) => (
+              <div key={weekday} style={{ color: index === 0 ? "#dc2626" : index === 6 ? "#2563eb" : "#6b7280" }}>{weekday}</div>
+            ))}
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", gridTemplateRows: `repeat(${Math.ceil((getFirstDayOfMonth(calendarYear, calendarMonth) + getDaysInMonth(calendarYear, calendarMonth)) / 7)}, minmax(0, 1fr))`, gap: 5, height: 395 }}>
+            {renderCalendarExport()}
+          </div>
+        </div>
       )}
 
       {showPermissionSettings && currentUser?.role === "admin" && (
