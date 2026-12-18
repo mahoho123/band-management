@@ -797,7 +797,11 @@ export const bandRouter = router({
     )
     .mutation(async ({ input, ctx }) => {
       const bandId = await resolveBandId(ctx, input.bandId);
-      const { role } = await requireBandPermission(ctx, bandId, "attendance.edit");
+      // 普通會員的「本人出席」屬於個人操作：只要可以查看出席，就可以更新自己。
+      // 副主席／主管代其他會員修改仍然必須擁有 attendance.edit。
+      const { role } = ctx.localMember
+        ? await requireBandPermission(ctx, bandId, "attendance.view")
+        : await requireBandPermission(ctx, bandId, "attendance.edit");
       if (role === "member" && ctx.localMember?.memberId !== input.memberId) {
         throw new TRPCError({ code: "FORBIDDEN", message: "普通成員只可以修改自己嘅出席狀態" });
       }
@@ -837,7 +841,9 @@ export const bandRouter = router({
     })).min(1).max(100), bandId: z.number().int().positive().optional() }))
     .mutation(async ({ input, ctx }) => {
       const bandId = await resolveBandId(ctx, input.bandId);
-      const { role } = await requireBandPermission(ctx, bandId, "attendance.edit");
+      const { role } = ctx.localMember
+        ? await requireBandPermission(ctx, bandId, "attendance.view")
+        : await requireBandPermission(ctx, bandId, "attendance.edit");
       if (role === "member" && input.changes.some(change => change.memberId !== ctx.localMember?.memberId)) {
         throw new TRPCError({ code: "FORBIDDEN", message: "普通成員只可以修改自己嘅出席狀態" });
       }

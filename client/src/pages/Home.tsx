@@ -2541,7 +2541,7 @@ export default function Home() {
     eventId: number,
     status: AttendanceStatus
   ) => {
-    if (currentUser?.role !== "member" || !hasPermission("attendance.edit")) return;
+    if (currentUser?.role !== "member" || !hasPermission("attendance.view")) return;
     const currentStatus = eventsQuery.data?.find(event => event.id === eventId)
       ?.attendance[String(currentUser.id)];
     submitAttendanceChange(
@@ -2557,7 +2557,10 @@ export default function Home() {
     memberId: number,
     status: AttendanceStatus
   ) => {
-    if (!hasPermission("attendance.edit")) return;
+    const canEdit = currentUser?.role === "member"
+      ? memberId === currentUser.id && hasPermission("attendance.view")
+      : hasPermission("attendance.edit");
+    if (!canEdit) return;
     const currentStatus = eventsQuery.data?.find(event => event.id === eventId)
       ?.attendance[String(memberId)];
     submitAttendanceChange(
@@ -2568,7 +2571,7 @@ export default function Home() {
   };
 
   const handleSetAttendance = (status: AttendanceStatus) => {
-    if (!selectedEventId || currentUser?.role !== "member" || !hasPermission("attendance.edit")) return;
+    if (!selectedEventId || currentUser?.role !== "member" || !hasPermission("attendance.view")) return;
     const currentStatus = eventsQuery.data?.find(event => event.id === selectedEventId)
       ?.attendance[String(currentUser.id)];
     submitAttendanceChange(
@@ -4416,7 +4419,7 @@ export default function Home() {
                       </div>
                     )}
 
-                    {hasPermission("attendance.edit") && currentUser?.role === "member" && !selectedEventEnded && (
+                    {hasPermission("attendance.view") && currentUser?.role === "member" && !selectedEventEnded && (
                       <div className="mb-5">
                         <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 mb-3">
                           <p className="text-amber-800 font-medium text-sm mb-0.5">
