@@ -4444,30 +4444,21 @@ export default function Home() {
                           return (
                             <div className="flex gap-3 flex-wrap">
                               <button
-                                onPointerDown={e => {
-                                  e.preventDefault();
-                                  handleSetAttendance("going");
-                                }}
+                                onClick={() => handleSetAttendance("going")}
                                 className={`attendance-btn flex-1 min-w-24 ${myStatus === "going" ? "going" : "pending"}`}
                               >
                                 <i className="fas fa-check mr-2" />
                                 出席
                               </button>
                               <button
-                                onPointerDown={e => {
-                                  e.preventDefault();
-                                  handleSetAttendance("not-going");
-                                }}
+                                onClick={() => handleSetAttendance("not-going")}
                                 className={`attendance-btn flex-1 min-w-24 ${myStatus === "not-going" ? "not-going" : "pending"}`}
                               >
                                 <i className="fas fa-times mr-2" />
                                 不出席
                               </button>
                               <button
-                                onPointerDown={e => {
-                                  e.preventDefault();
-                                  handleSetAttendance("unknown");
-                                }}
+                                onClick={() => handleSetAttendance("unknown")}
                                 className={`attendance-btn flex-1 min-w-24 ${myStatus === "unknown" ? "unknown" : "pending"}`}
                               >
                                 <i className="fas fa-question mr-2" />
@@ -4633,14 +4624,13 @@ export default function Home() {
                                 </div>
                                 <div className="flex shrink-0 flex-wrap justify-end gap-2">
                                   <button
-                                    onPointerDown={e => {
-                                      e.preventDefault();
+                                    onClick={() =>
                                       handleAttendanceChangeForMember(
                                         selectedEvent.id,
                                         member.id,
                                         "going"
-                                      );
-                                    }}
+                                      )
+                                    }
                                     disabled={!currentUser}
                                     className={`px-3 py-1 rounded-lg text-xs font-medium transition-all duration-75 active:scale-95 touch-manipulation ${
                                       !currentUser
@@ -4657,14 +4647,13 @@ export default function Home() {
                                     出席
                                   </button>
                                   <button
-                                    onPointerDown={e => {
-                                      e.preventDefault();
+                                    onClick={() =>
                                       handleAttendanceChangeForMember(
                                         selectedEvent.id,
                                         member.id,
                                         "not-going"
-                                      );
-                                    }}
+                                      )
+                                    }
                                     disabled={!currentUser}
                                     className={`px-3 py-1 rounded-lg text-xs font-medium transition-all duration-75 active:scale-95 touch-manipulation ${
                                       !currentUser
@@ -4681,14 +4670,13 @@ export default function Home() {
                                     不出席
                                   </button>
                                   <button
-                                    onPointerDown={e => {
-                                      e.preventDefault();
+                                    onClick={() =>
                                       handleAttendanceChangeForMember(
                                         selectedEvent.id,
                                         member.id,
                                         "unknown"
-                                      );
-                                    }}
+                                      )
+                                    }
                                     disabled={!currentUser}
                                     className={`px-3 py-1 rounded-lg text-xs font-medium transition-all duration-75 active:scale-95 touch-manipulation ${
                                       !currentUser
