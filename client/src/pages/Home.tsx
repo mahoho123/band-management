@@ -1149,12 +1149,13 @@ export default function Home() {
     onMutate: input => {
       // 不要等待 query cancel 才更新畫面；按鈕狀態必須在點擊後立即反映。
       // cancel 只作背景競態保護，不能阻塞 optimistic update。
-      void utils.band.getEvents.cancel();
-      const previousEvents = utils.band.getEvents.getData();
+      const eventsQueryInput = { bandId: activeBandId };
+      void utils.band.getEvents.cancel(eventsQueryInput);
+      const previousEvents = utils.band.getEvents.getData(eventsQueryInput);
       const previousStatus = previousEvents
         ?.find(event => event.id === input.eventId)
         ?.attendance[String(input.memberId)];
-      utils.band.getEvents.setData(undefined, oldEvents =>
+      utils.band.getEvents.setData(eventsQueryInput, oldEvents =>
         oldEvents?.map(event =>
           event.id === input.eventId
             ? {
@@ -1177,7 +1178,7 @@ export default function Home() {
       return { previousStatus };
     },
     onError: (_error, input, context) => {
-      utils.band.getEvents.setData(undefined, oldEvents =>
+      utils.band.getEvents.setData({ bandId: activeBandId }, oldEvents =>
         oldEvents?.map(event => {
           if (event.id !== input.eventId) return event;
           const attendance = { ...event.attendance };
@@ -1192,7 +1193,7 @@ export default function Home() {
       showToast("更新出席狀態失敗，已還原畫面", "error");
     },
     onSettled: () => {
-      void utils.band.getEvents.invalidate();
+      void utils.band.getEvents.invalidate({ bandId: activeBandId });
     },
   });
   const addHolidayMutation = trpc.band.addHoliday.useMutation({
