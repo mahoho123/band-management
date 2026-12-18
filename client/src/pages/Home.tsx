@@ -1146,8 +1146,10 @@ export default function Home() {
     },
   });
   const setAttendanceMutation = trpc.band.setAttendance.useMutation({
-    onMutate: async input => {
-      await utils.band.getEvents.cancel();
+    onMutate: input => {
+      // 不要等待 query cancel 才更新畫面；按鈕狀態必須在點擊後立即反映。
+      // cancel 只作背景競態保護，不能阻塞 optimistic update。
+      void utils.band.getEvents.cancel();
       const previousEvents = utils.band.getEvents.getData();
       const previousStatus = previousEvents
         ?.find(event => event.id === input.eventId)
