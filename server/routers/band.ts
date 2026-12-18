@@ -586,7 +586,16 @@ export const bandRouter = router({
     }).optional())
     .query(async ({ input, ctx }) => {
     const bandId = await resolveBandId(ctx, input?.bandId);
-    await requireBandPermission(ctx, bandId, "events.view");
+    const { role } = await requireBandPermission(ctx, bandId, "events.view");
+    const scopeEvents = (events: EventWithAttendance[] | null | undefined) => {
+      if (role !== "member" || !ctx.localMember || !events) return events;
+      return events.map(event => ({
+        ...event,
+        attendance: Object.fromEntries(
+          Object.entries(event.attendance || {}).filter(([memberId]) => Number(memberId) === ctx.localMember!.memberId),
+        ),
+      }));
+    };
     const range = normalizeEventRange(input);
     const rangeKey = range.fromDate || range.toDate ? `${range.fromDate ?? ""}_${range.toDate ?? ""}` : null;
     const cacheKey = rangeKey ? CACHE_KEYS.BAND_EVENTS_RANGE(bandId, rangeKey) : CACHE_KEYS.BAND_EVENTS(bandId);
@@ -594,29 +603,29 @@ export const bandRouter = router({
     const sharedCached = await getFromSharedCache<EventWithAttendance[]>(cacheKey);
     if (sharedCached) {
       setInCache(cacheKey, sharedCached);
-      return sharedCached;
+      return scopeEvents(sharedCached);
     }
     const sharedCacheReady = await isSharedCacheReady();
     if (!sharedCacheReady) {
       const cached = getFromCache<EventWithAttendance[]>(cacheKey);
-      if (cached) return cached;
+      if (cached) return scopeEvents(cached);
     }
     return withInFlight(cacheKey, async () => {
       const sharedAlreadyCached = await getFromSharedCache<EventWithAttendance[]>(cacheKey);
       if (sharedAlreadyCached) {
         setInCache(cacheKey, sharedAlreadyCached);
-        return sharedAlreadyCached;
+        return scopeEvents(sharedAlreadyCached);
       }
       if (!sharedCacheReady) {
         const alreadyCached = getFromCache<EventWithAttendance[]>(cacheKey);
-        if (alreadyCached) return alreadyCached;
+        if (alreadyCached) return scopeEvents(alreadyCached);
       }
       const events = await getBandEvents(bandId, range);
       if (events) {
         setInCache(cacheKey, events);
         await setInSharedCache(cacheKey, events);
       }
-      return events;
+      return scopeEvents(events);
     });
   }),
 
@@ -754,24 +763,27 @@ export const bandRouter = router({
     .input(z.object({ eventId: z.number(), bandId: z.number().int().positive().optional() }))
     .query(async ({ input, ctx }) => {
       const bandId = await resolveBandId(ctx, input.bandId);
-      await requireBandPermission(ctx, bandId, "attendance.view");
+      const { role } = await requireBandPermission(ctx, bandId, "attendance.view");
+      const scopeAttendance = (rows: any) => role === "member" && ctx.localMember
+        ? (rows || []).filter((row: { memberId: number }) => row.memberId === ctx.localMember!.memberId)
+        : rows;
       const cacheKey = CACHE_KEYS.BAND_ATTENDANCE(bandId, input.eventId);
       const sharedCached = await getFromSharedCache(cacheKey);
       if (sharedCached) {
         setInCache(cacheKey, sharedCached);
-        return sharedCached;
+        return scopeAttendance(sharedCached);
       }
       const sharedCacheReady = await isSharedCacheReady();
       if (!sharedCacheReady) {
         const cached = getFromCache(cacheKey);
-        if (cached) return cached;
+        if (cached) return scopeAttendance(cached);
       }
       const attendance = await getBandAttendance(input.eventId, bandId);
       if (attendance) {
         setInCache(cacheKey, attendance);
         await setInSharedCache(cacheKey, attendance);
       }
-      return attendance;
+      return scopeAttendance(attendance);
     }),
 
   setAttendance: publicProcedure
@@ -785,7 +797,10 @@ export const bandRouter = router({
     )
     .mutation(async ({ input, ctx }) => {
       const bandId = await resolveBandId(ctx, input.bandId);
-      await requireBandPermission(ctx, bandId, "attendance.edit");
+      const { role } = await requireBandPermission(ctx, bandId, "attendance.edit");
+      if (role === "member" && ctx.localMember?.memberId !== input.memberId) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "普通成員只可以修改自己嘅出席狀態" });
+      }
       const result = input.status === "clear"
         ? await clearAttendance(input.eventId, input.memberId, bandId)
         : await setAttendance(input.eventId, input.memberId, input.status, bandId);
@@ -822,7 +837,10 @@ export const bandRouter = router({
     })).min(1).max(100), bandId: z.number().int().positive().optional() }))
     .mutation(async ({ input, ctx }) => {
       const bandId = await resolveBandId(ctx, input.bandId);
-      await requireBandPermission(ctx, bandId, "attendance.edit");
+      const { role } = await requireBandPermission(ctx, bandId, "attendance.edit");
+      if (role === "member" && input.changes.some(change => change.memberId !== ctx.localMember?.memberId)) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "普通成員只可以修改自己嘅出席狀態" });
+      }
       // 保留最多 100 筆 API payload，但分成小批次寫入，避免一次佔滿 DB connection pool。
       for (let index = 0; index < input.changes.length; index += 20) {
         const batch = input.changes.slice(index, index + 20);

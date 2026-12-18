@@ -3135,6 +3135,22 @@ export default function Home() {
     ? isEventEnded(selectedEvent)
     : false;
 
+  // 出席頁面的所有統計、姓名清單及按鈕必須使用同一個可見會員集合。
+  // 普通成員只可看到自己；主管／副主席則保留完整名單。
+  const visibleAttendanceMembers = useMemo(() => {
+    const members = membersQuery.data || [];
+    if (currentUser?.role !== "member") return members;
+    return members.filter(member => member.id === currentUser.id);
+  }, [membersQuery.data, currentUser?.id, currentUser?.role]);
+  const visibleAttendanceCounts = useMemo(() => {
+    const attendance = selectedEvent?.attendance || {};
+    return {
+      going: visibleAttendanceMembers.filter(member => attendance[String(member.id)] === "going").length,
+      notGoing: visibleAttendanceMembers.filter(member => attendance[String(member.id)] === "not-going").length,
+      unknown: visibleAttendanceMembers.filter(member => attendance[String(member.id)] === "unknown").length,
+    };
+  }, [selectedEvent?.attendance, visibleAttendanceMembers]);
+
   // ============================================
   // YEAR OPTIONS
   // ============================================
@@ -4387,30 +4403,7 @@ export default function Home() {
                       <div className="flex justify-between items-center mb-4">
                         <h4 className="font-bold text-gray-800">出席狀態</h4>
                         <span className="text-sm text-gray-500">
-                          {(() => {
-                            const att = selectedEvent.attendance;
-                            return (
-                              <>
-                                出席:{" "}
-                                {
-                                  Object.values(att).filter(v => v === "going")
-                                    .length
-                                }{" "}
-                                | 缺席:{" "}
-                                {
-                                  Object.values(att).filter(
-                                    v => v === "not-going"
-                                  ).length
-                                }{" "}
-                                | 待確認:{" "}
-                                {
-                                  Object.values(att).filter(
-                                    v => v === "unknown"
-                                  ).length
-                                }
-                              </>
-                            );
-                          })()}
+                          出席: {visibleAttendanceCounts.going} | 缺席: {visibleAttendanceCounts.notGoing} | 待確認: {visibleAttendanceCounts.unknown}
                           {selectedEventEnded ? " (已完結)" : ""}
                         </span>
                       </div>
@@ -4495,22 +4488,18 @@ export default function Home() {
                                 <div className="bg-green-50 border border-green-200 rounded-lg p-3">
                                   <h5 className="font-semibold text-green-700 text-sm mb-2 flex items-center gap-1">
                                     <i className="fas fa-check" /> 出席 (
-                                    {
-                                      Object.values(attendance).filter(
-                                        v => v === "going"
-                                      ).length
-                                    }
+                                    {visibleAttendanceCounts.going}
                                     )
                                   </h5>
                                   <div className="space-y-1">
-                                    {(membersQuery.data || []).filter(
+                                    {visibleAttendanceMembers.filter(
                                       m => attendance[String(m.id)] === "going"
                                     ).length === 0 ? (
                                       <p className="text-xs text-gray-500">
                                         暫無
                                       </p>
                                     ) : (
-                                      (membersQuery.data || [])
+                                      visibleAttendanceMembers
                                         .filter(
                                           m =>
                                             attendance[String(m.id)] === "going"
@@ -4529,15 +4518,11 @@ export default function Home() {
                                 <div className="bg-red-50 border border-red-200 rounded-lg p-3">
                                   <h5 className="font-semibold text-red-700 text-sm mb-2 flex items-center gap-1">
                                     <i className="fas fa-times" /> 不出席 (
-                                    {
-                                      Object.values(attendance).filter(
-                                        v => v === "not-going"
-                                      ).length
-                                    }
+                                    {visibleAttendanceCounts.notGoing}
                                     )
                                   </h5>
                                   <div className="space-y-1">
-                                    {(membersQuery.data || []).filter(
+                                    {visibleAttendanceMembers.filter(
                                       m =>
                                         attendance[String(m.id)] === "not-going"
                                     ).length === 0 ? (
@@ -4545,7 +4530,7 @@ export default function Home() {
                                         暫無
                                       </p>
                                     ) : (
-                                      (membersQuery.data || [])
+                                      visibleAttendanceMembers
                                         .filter(
                                           m =>
                                             attendance[String(m.id)] ===
@@ -4565,15 +4550,11 @@ export default function Home() {
                                 <div className="bg-gray-100 border border-gray-300 rounded-lg p-3">
                                   <h5 className="font-semibold text-gray-700 text-sm mb-2 flex items-center gap-1">
                                     <i className="fas fa-question" /> 待確認 (
-                                    {
-                                      Object.values(attendance).filter(
-                                        v => v === "unknown"
-                                      ).length
-                                    }
+                                    {visibleAttendanceCounts.unknown}
                                     )
                                   </h5>
                                   <div className="space-y-1">
-                                    {(membersQuery.data || []).filter(
+                                    {visibleAttendanceMembers.filter(
                                       m =>
                                         attendance[String(m.id)] === "unknown"
                                     ).length === 0 ? (
@@ -4581,7 +4562,7 @@ export default function Home() {
                                         暫無
                                       </p>
                                     ) : (
-                                      (membersQuery.data || [])
+                                      visibleAttendanceMembers
                                         .filter(
                                           m =>
                                             attendance[String(m.id)] ===
@@ -4606,12 +4587,12 @@ export default function Home() {
                     {/* Show all members with attendance buttons - permission controlled */}
                     {hasPermission("attendance.view") && (
                       <div className="space-y-2">
-                        {(membersQuery.data || []).length === 0 ? (
+                        {visibleAttendanceMembers.length === 0 ? (
                           <p className="text-center text-gray-500 py-4 text-sm">
                             暫無成員
                           </p>
                         ) : (
-                          (membersQuery.data || []).map(member => {
+                          visibleAttendanceMembers.map(member => {
                             const status =
                               selectedEvent.attendance[String(member.id)];
                             return (
