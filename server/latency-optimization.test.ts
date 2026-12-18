@@ -30,7 +30,8 @@ describe("zero-perceived-latency contracts", () => {
     expect(homeSource).toContain("onMutate: async input =>");
     expect(homeSource).toContain("utils.band.getEvents.setData");
     expect(homeSource).toContain("utils.band.getMembers.setData");
-    expect(homeSource).toContain("attendanceInFlightRef");
+    expect(homeSource).toContain("attendanceVersionRef");
+    expect(homeSource).toContain("attendanceOptimisticRef");
     expect(homeSource).toContain("已還原畫面");
     expect(homeSource).not.toContain("localAttendance");
   });

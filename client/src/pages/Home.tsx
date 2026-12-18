@@ -903,7 +903,8 @@ export default function Home() {
   const optimisticEventIdRef = useRef(-1);
   const optimisticMemberIdRef = useRef(-1);
   const optimisticHolidayIdRef = useRef(-1);
-  const attendanceInFlightRef = useRef(new Set<string>());
+  const attendanceOptimisticRef = useRef(new Map<string, AttendanceStatus | undefined>());
+  const attendanceVersionRef = useRef(new Map<string, number>());
   const eventSubmissionInFlightRef = useRef(false);
   const deleteMemberInFlightRef = useRef(new Set<number>());
   const deleteEventInFlightRef = useRef(new Set<number>());
@@ -1152,6 +1153,10 @@ export default function Home() {
       const eventsQueryInput = { bandId: activeBandId };
       void utils.band.getEvents.cancel(eventsQueryInput);
       const previousEvents = utils.band.getEvents.getData(eventsQueryInput);
+      const requestKey = `${input.eventId}:${input.memberId}`;
+      const version = (attendanceVersionRef.current.get(requestKey) ?? 0) + 1;
+      attendanceVersionRef.current.set(requestKey, version);
+      attendanceOptimisticRef.current.set(requestKey, input.status);
       const previousStatus = previousEvents
         ?.find(event => event.id === input.eventId)
         ?.attendance[String(input.memberId)];
@@ -1175,9 +1180,10 @@ export default function Home() {
             : event
         )
       );
-      return { previousStatus };
+      return { previousStatus, requestKey, version };
     },
-    onError: (_error, input, context) => {
+    onError: (error, input, context) => {
+      if (!context || attendanceVersionRef.current.get(context.requestKey) !== context.version) return;
       utils.band.getEvents.setData({ bandId: activeBandId }, oldEvents =>
         oldEvents?.map(event => {
           if (event.id !== input.eventId) return event;
@@ -1190,9 +1196,12 @@ export default function Home() {
           return { ...event, attendance };
         })
       );
-      showToast("更新出席狀態失敗，已還原畫面", "error");
+      attendanceOptimisticRef.current.delete(context.requestKey);
+      showToast(error.message || "更新出席狀態失敗，已還原畫面", "error");
     },
-    onSettled: () => {
+    onSettled: (_data, _error, _input, context) => {
+      if (context && attendanceVersionRef.current.get(context.requestKey) !== context.version) return;
+      if (context && !_error) attendanceOptimisticRef.current.delete(context.requestKey);
       void utils.band.getEvents.invalidate({ bandId: activeBandId });
     },
   });
@@ -2527,17 +2536,16 @@ export default function Home() {
     memberId: number,
     status: AttendanceStatus
   ) => {
-    const requestKey = `${eventId}:${memberId}`;
-    if (attendanceInFlightRef.current.has(requestKey)) return;
-    attendanceInFlightRef.current.add(requestKey);
     setAttendanceMutation.mutate(
       { eventId, memberId, status },
-      {
-        onSettled: () => {
-          attendanceInFlightRef.current.delete(requestKey);
-        },
-      }
     );
+  };
+
+  const getAttendanceStatusForInput = (eventId: number, memberId: number) => {
+    const optimistic = attendanceOptimisticRef.current.get(`${eventId}:${memberId}`);
+    if (optimistic !== undefined) return optimistic === "clear" ? undefined : optimistic;
+    return eventsQuery.data?.find(event => event.id === eventId)
+      ?.attendance[String(memberId)];
   };
 
   const handleAttendanceChange = (
@@ -2545,8 +2553,7 @@ export default function Home() {
     status: AttendanceStatus
   ) => {
     if (currentUser?.role !== "member" || !hasPermission("attendance.view")) return;
-    const currentStatus = eventsQuery.data?.find(event => event.id === eventId)
-      ?.attendance[String(currentUser.id)];
+    const currentStatus = getAttendanceStatusForInput(eventId, currentUser.id as number);
     submitAttendanceChange(
       eventId,
       currentUser.id as number,
@@ -2564,8 +2571,7 @@ export default function Home() {
       ? memberId === currentUser.id && hasPermission("attendance.view")
       : hasPermission("attendance.edit");
     if (!canEdit) return;
-    const currentStatus = eventsQuery.data?.find(event => event.id === eventId)
-      ?.attendance[String(memberId)];
+    const currentStatus = getAttendanceStatusForInput(eventId, memberId);
     submitAttendanceChange(
       eventId,
       memberId,
@@ -2575,8 +2581,7 @@ export default function Home() {
 
   const handleSetAttendance = (status: AttendanceStatus) => {
     if (!selectedEventId || currentUser?.role !== "member" || !hasPermission("attendance.view")) return;
-    const currentStatus = eventsQuery.data?.find(event => event.id === selectedEventId)
-      ?.attendance[String(currentUser.id)];
+    const currentStatus = getAttendanceStatusForInput(selectedEventId, currentUser.id as number);
     submitAttendanceChange(
       selectedEventId,
       currentUser.id as number,
