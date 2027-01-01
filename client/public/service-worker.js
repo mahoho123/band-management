@@ -3,7 +3,9 @@
 // 功能：Web Push 通知 + 離線緩存 + 自動更新
 // ============================================================
 
-const CACHE_NAME = 'adagio-sw-v3';
+// Bump this whenever authentication or app-shell code changes so embedded
+// mobile previews do not keep serving an older login bundle indefinitely.
+const CACHE_NAME = 'adagio-sw-v4-auth-diagnostics';
 
 // ── 安裝：預緩存核心資源，確保離線也能啟動 ──
 self.addEventListener('install', (event) => {

@@ -159,9 +159,12 @@ queryClient.getMutationCache().subscribe(event => {
 
 // Register Service Worker for Web Push notifications
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('/service-worker.js', { scope: '/' })
+  navigator.serviceWorker.register('/service-worker.js', { scope: '/', updateViaCache: 'none' })
     .then(registration => {
       console.log('[SW] Service Worker registered successfully:', registration);
+      // Embedded previews may keep a page open for days; explicitly check for
+      // the new app shell so authentication fixes are not stranded in cache.
+      void registration.update();
 
       // Listen for a new SW waiting to activate and immediately activate it
       registration.addEventListener('updatefound', () => {
