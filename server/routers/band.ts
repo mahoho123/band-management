@@ -48,6 +48,7 @@ import {
   updateAdminPushSubscription,
   getAdminPushSubscription,
   getUserByOpenId,
+  normalizeMemberName,
 } from "../db";
 import { getBand, getBandMembership } from "../workspaceDb";
 import { requireBandPermission } from "../permissions";
@@ -250,22 +251,26 @@ export const bandRouter = router({
       if (input.memberId === undefined && input.name === undefined) {
         return { success: false, message: "請輸入姓名及密碼" };
       }
-      const lookupKey = input.name ?? String(input.memberId);
+      const normalizedName = input.name === undefined ? undefined : normalizeMemberName(input.name);
+      const lookupKey = normalizedName ?? String(input.memberId);
       assertPasswordRateLimit(`member:${lookupKey}:${getRequestIdentifier(ctx.req)}`);
       // Resolve by exact name for member login without returning a directory.
       // The legacy memberId path remains available for existing callers.
       let member;
-      if (input.name !== undefined) {
-        const candidates = await getBandMembersByName(input.name);
-        const matches = candidates.filter(candidate =>
-          Boolean(candidate.password) && verifyPassword(input.password, candidate.password)
-        );
-        member = matches.length === 1 ? matches[0] : null;
+      if (normalizedName !== undefined) {
+        const candidates = await getBandMembersByName(normalizedName);
+        if (candidates.length > 1) {
+          return { success: false, message: "此姓名有多位會員，請聯絡主管處理" };
+        }
+        if (candidates.length === 0) {
+          return { success: false, message: "找不到此會員姓名" };
+        }
+        member = candidates[0];
       } else {
         member = await getBandMemberById(input.memberId!);
       }
       if (!member) {
-        return { success: false, message: "成員不存在" };
+        return { success: false, message: "找不到此會員" };
       }
       if (input.bandId !== undefined && member.bandId !== input.bandId) {
         return { success: false, message: "所選 Band 與成員不符，請重新選擇" };
@@ -318,7 +323,7 @@ export const bandRouter = router({
           sessionToken,
         };
       }
-      return { success: false, message: "成員密碼錯誤" };
+      return { success: false, message: "密碼錯誤，請重新輸入" };
     }),
 
   setMemberPassword: publicProcedure

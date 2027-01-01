@@ -976,7 +976,7 @@ export default function Home() {
       );
       return { previousMember };
     },
-    onError: (_error, _input, context) => {
+    onError: (error, _input, context) => {
       if (context?.previousMember !== undefined) {
         utils.band.getMembers.setData(undefined, oldMembers =>
           oldMembers?.map(member =>
@@ -986,7 +986,7 @@ export default function Home() {
           )
         );
       }
-      showToast("更新成員失敗，已還原畫面", "error");
+      showToast(`${error.message || "更新成員失敗"}；畫面已還原`, "error");
     },
     onSettled: () => {
       void utils.band.getMembers.invalidate();
@@ -2700,26 +2700,17 @@ export default function Home() {
         return showToast("密碼最少需要一4個字元", "error");
       if (newPassword !== confirmPassword)
         return showToast("兩次輸入不一致", "error");
-      // 直接修改 localStorage 中的副主席密碼
-      const saved = localStorage.getItem("bandSystemData");
-      let data: SystemData = {
-        isSetup: false,
-        adminPassword: "",
-        members: [],
-        events: [],
-        holidays: [],
-      };
-      if (saved) {
-        try {
-          data = JSON.parse(saved);
-        } catch {
-          // ignore
-        }
-      }
-      data.viceAdminPassword = newPassword;
-      localStorage.setItem("bandSystemData", JSON.stringify(data));
-      showToast("副主席密碼已重設", "success");
-      setResetPasswordState(null);
+      updateViceAdminPasswordMutation.mutate(
+        { viceAdminPassword: newPassword },
+        {
+          onSuccess: () => {
+            showToast("副主席密碼已重設", "success");
+            setResetPasswordState(null);
+            void systemDataQuery.refetch();
+          },
+          onError: error => showToast(error.message || "重設副主席密碼失敗，請稍後重試", "error"),
+        },
+      );
     } else {
       if (newPassword.length < 4)
         return showToast("密碼最少需要一4個字元", "error");
@@ -6042,6 +6033,10 @@ export default function Home() {
                             </h4>
                             <p className="text-sm text-gray-500">
                               {member.instrument || "未設定職位"}
+                            </p>
+                            <p className={`mt-1 text-xs font-medium ${member.hasPassword ? "text-green-700" : "text-amber-700"}`}>
+                              <i className={`fas ${member.hasPassword ? "fa-lock" : "fa-lock-open"} mr-1`} />
+                              {member.hasPassword ? "密碼已設定" : "尚未設定密碼"}
                             </p>
                           </div>
                         </div>

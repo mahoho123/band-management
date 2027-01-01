@@ -9,6 +9,16 @@ import { getFromCache, setInCache, deleteFromCache, withInFlight, CACHE_KEYS, ge
 
 let _db: ReturnType<typeof drizzle> | null = null;
 
+/** Keep login and registration names comparable without exposing passwords. */
+export function normalizeMemberName(name: string): string {
+  return name
+    .normalize("NFC")
+    .replace(/[\u200B-\u200D\uFEFF]/g, "")
+    .replace(/[\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/g, " ")
+    .trim()
+    .replace(/\s+/g, " ");
+}
+
 // Lazily create the drizzle instance so local tooling can run without a DB.
 export async function getDb() {
   if (!_db && process.env.DATABASE_URL) {
@@ -120,9 +130,15 @@ export async function getBandMemberById(id: number) {
 export async function getBandMembersByName(name: string) {
   const db = await getDb();
   if (!db) return [];
-  const normalizedName = name.trim();
+  const normalizedName = normalizeMemberName(name);
   if (!normalizedName) return [];
-  return await db.select().from(bandMembers).where(and(eq(bandMembers.name, normalizedName), eq(bandMembers.isDeleted, 0))).limit(20);
+  const exactMatches = await db.select().from(bandMembers).where(and(eq(bandMembers.name, normalizedName), eq(bandMembers.isDeleted, 0))).limit(20);
+  if (exactMatches.length > 0) return exactMatches;
+
+  // Existing records may contain legacy Unicode spaces or composed characters.
+  // Only use the normalized fallback when the indexed exact lookup finds nothing.
+  const activeMembers = await db.select().from(bandMembers).where(eq(bandMembers.isDeleted, 0)).limit(500);
+  return activeMembers.filter(member => normalizeMemberName(member.name) === normalizedName).slice(0, 20);
 }
 
 export async function addBandMember(member: InsertBandMember, bandId = 1) {
@@ -130,6 +146,7 @@ export async function addBandMember(member: InsertBandMember, bandId = 1) {
   if (!db) return null;
   const values: InsertBandMember = {
     ...member,
+    name: normalizeMemberName(member.name),
     bandId,
     password: !member.password || isHashedPassword(member.password) ? member.password : hashPassword(member.password),
   };
@@ -269,9 +286,10 @@ export async function restoreDataSavepoint(id: number) {
 export async function updateBandMember(id: number, data: Partial<BandMember>, bandId = 1) {
   const db = await getDb();
   if (!db) return null;
-  const values = data.password === undefined || !data.password || isHashedPassword(data.password)
-    ? data
-    : { ...data, password: hashPassword(data.password) };
+  const normalizedData = data.name === undefined ? data : { ...data, name: normalizeMemberName(data.name) };
+  const values = normalizedData.password === undefined || !normalizedData.password || isHashedPassword(normalizedData.password)
+    ? normalizedData
+    : { ...normalizedData, password: hashPassword(normalizedData.password) };
   return await db.update(bandMembers).set(values).where(and(eq(bandMembers.id, id), eq(bandMembers.bandId, bandId)));
 }
 
